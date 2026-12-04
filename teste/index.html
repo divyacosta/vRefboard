@@ -1,0 +1,15 @@
+<!DOCTYPE html><meta charset="utf-8"><script>
+(async()=>{
+ const pic=(w,h,c,t)=>{const k=document.createElement('canvas');k.width=w;k.height=h;const x=k.getContext('2d');x.fillStyle=c;x.fillRect(0,0,w,h);x.fillStyle='#fff';x.font='bold 160px sans-serif';x.fillText(t,80,h/2);return k.toDataURL('image/jpeg')};
+ const S=[[1829,2048],[2388,1595],[1170,2532],[1170,2532],[1080,1080],[1846,2500],[2188,2159]],C=['#5b6ee1','#d95763','#37946e','#8f563b','#76428a','#306082','#847e87'];
+ const o=(name,price,checked)=>({name,price,checked,text:''});
+ const order={id:'COMM#O5TESTE4',title:"Cliente [BLACK FRIDAY SALE] Half Body ᯓ★",client:'Cliente',handle:'@teste',status:'Ready, To-do',submitted:'Nov 22, 2026 at 7:40pm',paid:['Nov 22, 2026'],rating:'100% (51 reviews)',contacts:['Discord: cliente','Twitter: @cliente','Instagram: @cliente'],scope:'Half body, 1 personagem',avatar:pic(300,300,'#c2566e','C'),start:'Nov 2026',due:'Dec 25, 2026',otherFiles:[],
+ images:S.map((s,i)=>({name:'ref'+i+'.jpg',caption:i==4?'POSE':'',url:pic(s[0],s[1],C[i],'REF '+(i+1))})),
+ questions:[{question:'complex or simple scenario',options:[o('yes','+$10',false)],answer:''},{question:'How will you be using this commission?',options:[o('Personal','Included',true),o('Commercial: Content','+100%',false)],answer:''},{question:'May I publicly stream / share the work with credit?',options:[o('Yes','',true)],answer:''},{question:'Do you have a deadline for this project?',options:[],answer:''},{question:'Extra info',options:[],answer:'Hi, I attached the reference and the pose of my OC.'},{question:'Extras with promotional prices!!!',options:[o('Extra Character','+$20',false),o('Pet','+$5',false)],answer:''}]};
+ const html=(await (await fetch('/extensao/board.html')).text()).replace('<head>','<head><base href="/extensao/">');
+ let mem={['pending:'+order.id]:order};
+ window.chrome=window.chrome||{};Object.defineProperty(chrome,'storage',{configurable:true,value:{local:{get:async k=>({[k]:mem[k]}),remove:async k=>{delete mem[k]}}}});
+ history.replaceState(null,'','#'+encodeURIComponent(order.id));
+ document.open();document.write(html);document.close();
+})();
+</script>
