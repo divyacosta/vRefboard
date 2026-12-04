@@ -6,13 +6,14 @@ const BG = '#21212e', PANEL = '#272734', INK = '#ffffff', MUTED = '#a9a9ae', LIM
 const FULL = 2824, SIDE = 900, GAP = 24, LAYOUT = 3;   // largura da folha, coluna do prazo e versão da organização
 // Aparência de cada cartão, do mais importante (prazo e Extra info) ao rodapé.
 const LOOKS = {
+  warn: { x: 44, y: 36, gap: 16, bg: '#ff9f43', title: { size: 40, weight: 700, fill: '#1c0d00', lh: 1.3 }, text: { size: 30, fill: '#1c0d00', lh: 1.45, links: true } },
   big: { x: 0, y: 8, gap: 4, title: { size: 68, weight: 600, fill: INK, lh: 1.2 }, text: { size: 34, fill: MUTED } },
   due: { x: 52, y: 44, gap: 6, bg: LIME, title: { size: 34, weight: 600, fill: '#0c090d' }, text: { size: 86, weight: 600, fill: '#0c090d', lh: 1.17 } },
   extra: { x: 52, y: 44, gap: 18, bg: '#383843', title: { size: 34, weight: 600, fill: LIME }, text: { size: 47, fill: INK, lh: 1.48 } },
   answer: { x: 34, y: 30, gap: 8, bg: PANEL, title: { size: 28, fill: MUTED, lh: 1.33 }, text: { size: 34, fill: INK, lh: 1.44 } },
   meta: { x: 18, y: 30, gap: 4, title: { size: 24, fill: '#8c8c99', lh: 1.35 }, text: { size: 26, fill: MUTED, lh: 1.42 } },
 };
-const role = c => c.big ? 'big' : c.title === 'Entrega até' ? 'due' : /^extra info/i.test(c.title) ? 'extra' :
+const role = c => c.warn ? 'warn' : c.big ? 'big' : c.th ? 'answer' : c.title === 'Entrega até' ? 'due' : /^extra info/i.test(c.title) ? 'extra' :
   /^(ID da comissão|Status|Enviado em|Início previsto|Pago em|Contatos do cliente|How will you be using this commission.*)$/i.test(c.title) ? 'meta' : 'answer';
 const uid = () => crypto.randomUUID();
 
@@ -85,18 +86,22 @@ function wrap(str, width, size, weight) {
   }
   return out;
 }
-function textBlock(str, width, { size, weight = 400, fill, lh = 1.5, y = 0, x = 20 }) {
+function textBlock(str, width, { size, weight = 400, fill, lh = 1.5, y = 0, x = 20, links }) {
   // Opções que o cliente não marcou (○) ficam apagadas.
-  const lines = String(str).split('\n').flatMap(p => wrap(p, width, size, weight).map(l => ({ l, dim: p.startsWith('○') }))), step = Math.round(size * lh);
+  // Nos avisos, um endereço (mesmo quebrado em várias linhas) é clicável inteiro.
+  const lines = String(str).split('\n').flatMap(p => wrap(p, width, size, weight).map(l => ({ l, dim: p.startsWith('○'), link: links && p.startsWith('https://') && p }))), step = Math.round(size * lh);
   const t = el('text', { 'font-family': FONT, 'font-size': size, 'font-weight': weight, fill });
-  lines.forEach(({ l, dim }, i) => t.append(el('tspan', { x, y: y + size + i * step, ...(dim && { fill: MUTED }) }, l)));
+  lines.forEach(({ l, dim, link }, i) => t.append(el('tspan', { x, y: y + size + i * step, ...(dim && { fill: MUTED }), ...(link && { 'data-link': link, 'text-decoration': 'underline', style: 'cursor:pointer' }) }, l)));
   return { node: t, height: lines.length * step };
 }
 function draw(it, href) {
   const g = el('g', { id: (it.caption || it.title || it.name || { note: 'Nota', stroke: 'Anotação' }[it.type]).slice(0, 60), transform: `translate(${it.x} ${it.y})` });
   if (it.type === 'image') {
     g.append(el('image', { href, width: it.w, height: it.h }));
-    if (it.caption) g.append(textBlock(it.caption, it.w, { size: 28, weight: 600, fill: '#8c8c99', y: it.h + 8, x: 0 }).node);
+    let caption = it.caption;
+    // nas partes de links a legenda é um nome de arquivo: fica em uma linha, mantendo o final
+    while (it.th && caption.length > 4 && wrap(caption, it.w, 28, 600).length > 1) caption = '…' + caption.slice(caption.startsWith('…') ? 2 : 1);
+    if (caption) g.append(textBlock(caption, it.w, { size: 28, weight: 600, fill: '#8c8c99', y: it.h + 8, x: 0 }).node);
   } else if (it.type === 'stroke') {
     g.append(el('path', { d: 'M' + it.pts.map(p => p.map(n => n.toFixed(1)).join(' ')).join('L'), fill: 'none', stroke: it.color, 'stroke-width': it.size, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
   } else if (it.type === 'note') {
@@ -196,9 +201,9 @@ function lineUp(cards, top, gap, weight = () => 1) {
   return top + h;
 }
 function tidy() {
-  const cards = board.items.filter(i => i.type === 'card'), imgs = board.items.filter(i => i.type === 'image' && !i.avatar);
+  const cards = board.items.filter(i => i.type === 'card' && !i.th), imgs = board.items.filter(i => i.type === 'image' && !i.avatar && !i.th);
   const avatar = board.items.find(i => i.avatar), only = (...kinds) => kinds.flatMap(k => cards.filter(c => role(c) === k));
-  const pins = new Map(imgs.map(i => [i, attached(i)]));
+  const pins = new Map(board.items.filter(i => i.type === 'image' && !i.avatar).map(i => [i, attached(i)]));
   let top = 0;
   for (const c of only('big')) {
     Object.assign(c, { x: 0, y: top, w: FULL, inset: avatar ? 172 : 0, minH: avatar ? 136 : 0 });
@@ -206,6 +211,8 @@ function tidy() {
     if (avatar) Object.assign(avatar, { x: 0, y: top + (c.h - 136) / 2, w: 136, h: 136 });
     top += c.h + 36;
   }
+  // o que não entrou no quadro vem antes de tudo, para ninguém desenhar sem saber
+  for (const c of only('warn')) { Object.assign(c, { x: 0, y: top, w: FULL, minH: 0 }); draw(c); top += c.h + GAP; }
   // prazo e Extra info à esquerda, referências à direita
   const lead = only('due', 'extra'), left = lead.length ? SIDE + GAP : 0;
   let y = top;
@@ -228,8 +235,33 @@ function tidy() {
   top = end + 36;
   const answers = only('answer'), per = answers.length > 5 ? Math.ceil(answers.length / Math.ceil(answers.length / 5)) : 5;
   for (let n = 0; n < answers.length; n += per) top = lineUp(answers.slice(n, n + per), top, GAP) + GAP;
+  for (const th of new Set(board.items.map(i => i.th).filter(Boolean))) top = sheet(th, top + 48, pins);
   const meta = only('meta'), longest = c => Math.max(c.title.length / 2, ...c.text.split('\n').map(t => t.length));
   if (meta.length) lineUp(meta, top + 12, 0, c => Math.min(28, Math.max(14, longest(c))));
+}
+
+// Ficha do Toyhouse, abaixo do pedido: nome, as imagens em fileiras e os textos em três colunas.
+function sheet(th, top, pins) {
+  const all = board.items.filter(i => i.th === th), icon = all.find(i => i.icon), imgs = all.filter(i => i.type === 'image' && !i.icon);
+  for (const c of all.filter(i => i.type === 'card' && i.big)) {
+    Object.assign(c, { x: 0, y: top, w: FULL, inset: icon ? 172 : 0, minH: icon ? 136 : 0 });
+    draw(c);
+    if (icon) Object.assign(icon, { x: 0, y: top + (c.h - 136) / 2, w: 136, h: 136 });
+    top += c.h + 36;
+  }
+  for (const row of imgs.length ? rows(imgs, FULL, 620) : []) {
+    let x = 0;
+    for (const i of row.imgs) { place(i, x, top, row.h * i.w / i.h, pins.get(i)); x += i.w + GAP; }
+    top += row.h + rowGap(row);
+  }
+  const cols = [top, top, top], w = (FULL - GAP * 2) / 3;
+  for (const c of all.filter(i => i.type === 'card' && !i.big)) {
+    const n = cols.indexOf(Math.min(...cols));
+    Object.assign(c, { x: n * (w + GAP), y: cols[n], w, minH: 0 });
+    draw(c);
+    cols[n] += c.h + GAP;
+  }
+  return Math.max(...cols);
 }
 
 /* ---------- importação ---------- */
@@ -263,7 +295,6 @@ function orderCards(o) {
     o.contacts?.length && card('Contatos do cliente', o.contacts.join('\n')),
     ...o.questions.map(q => card(q.question, q.options.filter(p => p.checked || p.name !== 'Outro').map(option).join('\n') || q.answer || 'Sem resposta')),
     o.scope && card('Combinado na proposta', o.scope),
-    o.otherFiles?.length && card('Outros arquivos e links', o.otherFiles.join('\n')),
   ].filter(Boolean);
 }
 async function roundPhoto(blob) {
@@ -288,7 +319,8 @@ async function fetchAll(files, step) {
     try {
       alive();
       const r = await fetch(f.url, { credentials: 'include', signal: stop.signal });
-      if (!r.ok) throw new Error(r.status);
+      // imagem apagada do Imgur: o site entrega um quadrinho "removed" no lugar do erro
+      if (!r.ok || r.url.endsWith('/removed.png')) throw new Error(r.ok ? 404 : r.status);
       const size = +r.headers.get('content-length') || 4e6, reader = r.body.getReader(), parts = [];
       for (let n = 0, c; !(c = await reader.read()).done;) {
         parts.push(c.value); n += c.value.length; alive();
@@ -309,31 +341,97 @@ async function fetchAll(files, step) {
   };
   await Promise.all([worker(), worker(), worker()]);
 }
+// Lê as fichas do Toyhouse e os links do Drive, Imgur e Discord citados no pedido. O que não abrir é anotado para o aviso.
+async function readSheets(o, step) {
+  const cards = [], images = [], problems = [], toy = o.toyhouse || [], total = linkCount(o);
+  let closed = 0, done = 0;
+  const card = (th, title, text, big) => cards.push({ id: uid(), type: 'card', th, title, text, big, x: 0, y: 0, w: SIDE, h: 0 });
+  const add = (s, by, source) => {
+    card(s.id, s.name, by, true);
+    s.blocks.forEach(b => card(s.id, b.title, b.text));
+    if (s.icon) images.push({ url: s.icon, name: 'toyhouse ' + s.id + ' ícone', caption: '', th: s.id, icon: true });
+    images.push(...s.images.map(i => ({ ...i, th: s.id, source })));
+  };
+  for (const url of toy) {
+    try {
+      const s = await Toyhouse.read(url);
+      add(s, ['Toyhouse · ' + s.owner, s.url].join('\n'), 'Toyhouse');
+      problems.push(...s.problems.map(p => ({ ...p, source: 'Toyhouse' })));
+    } catch (e) {
+      console.error('Toyhouse não abriu:', url, e);
+      closed++;
+      problems.push({ source: 'Toyhouse', url, name: 'A ficha inteira', why: /respondeu 404/.test(e.message) ?
+        'o site responde "página não encontrada": a ficha pode ser privada, ter sido apagada ou o link estar errado. Entre na sua conta e abra o link; se não abrir, peça ao cliente acesso ou um link novo.' :
+        'o site não deixou ler. Abra o link, passe pela verificação ou aviso se aparecer (entre na conta, se a ficha pedir) e puxe o pedido de novo.' });
+    }
+    step(++done / total);
+  }
+  const others = [[o.drive, (l, v) => Drive.read(l, v)], [o.imgur, (l, v) => Links.read('imgur', l, v)], [o.discord, (l, v) => Links.read('discord', l, v)]];
+  for (const [links, read] of others) {
+    if (!links?.length) continue;
+    const s = await read(links, v => step((done + v * links.length) / total));
+    done += links.length;
+    closed += s.closed;
+    if (s.images.length || s.blocks.length) add(s, s.by, s.name);
+    problems.push(...s.problems.map(p => ({ ...p, source: s.name })));
+  }
+  return { cards, images, problems, closed };
+}
+const linkCount = o => ['toyhouse', 'drive', 'imgur', 'discord'].reduce((t, k) => t + (o[k]?.length || 0), 0);
+// Por que uma imagem não chegou, em palavras de gente.
+function reason(f, e) {
+  if (!f.url) return 'não achei o link da imagem no VGen';
+  if (f.hint) return f.hint;
+  if (/^\d{3}$/.test(e.message)) return 'o site respondeu com o erro ' + e.message;
+  if (e.name === 'AbortError') return 'demorou demais para chegar';
+  if (e.message === 'imagem inválida' || e.name === 'InvalidStateError') return 'o arquivo não abriu como imagem (formato que o navegador não lê, arquivo grande demais ou link fechado)';
+  return 'a conexão com o site falhou';
+}
+// Um aviso por site, com nome, motivo e endereço completo de cada arquivo que ficou de fora.
+function warnings(problems) {
+  return [...new Set(problems.map(p => p.source))].map(source => {
+    const list = problems.filter(p => p.source === source);
+    const text = list.map(p => [p.name, 'Motivo: ' + p.why, p.url].filter(Boolean).join('\n')).join('\n\n');
+    return { id: uid(), type: 'card', warn: true, title: '⚠ Não entrou no quadro · ' + source + ' (' + list.length + ')',
+      text: text + '\n\nAbra o link (clique nele), baixe o arquivo e arraste para o quadro.', x: 0, y: 0, w: FULL, h: 0 };
+  });
+}
 async function importOrder(o, step = () => {}) {
   const old = await store('boards', 'readonly', s => s.get(o.id));
   // Puxar do VGen sempre abre o pedido limpo, sem notas, desenhos ou mudanças de antes.
   // Só as imagens do próprio pedido que já estão salvas são aproveitadas, para não baixar de novo.
-  const kept = old?.items.filter(x => x.type === 'image' && (x.avatar || o.images.some(i => i.name === x.name))) || [];
-  board = { id: o.id, title: o.title, items: [...orderCards(o), ...kept] };
+  const links = linkCount(o), share = links ? .1 : 0;
+  if (links) toast('Lendo os links de referência…', 60000);
+  const sheets = await readSheets(o, v => step(v * share));
+  const wanted = [...o.images, ...sheets.images];
+  const kept = old?.items.filter(x => x.type === 'image' && (x.avatar || wanted.some(i => i.name === x.name))) || [];
+  board = { id: o.id, title: o.title, items: [...orderCards(o), ...sheets.cards, ...kept] };
   await loadImages();
   board.v = LAYOUT;
   render();
   toast('Trazendo as imagens de referência…', 60000);
-  const files = o.images.filter(i => !board.items.some(x => x.name === i.name));
+  const files = wanted.filter(i => !board.items.some(x => x.name === i.name));
   if (o.avatar && !board.items.some(i => i.avatar)) files.unshift({ url: o.avatar, avatar: true });
-  await fetchAll(files, step);
-  let failed = 0;
+  await fetchAll(files, v => step(share + v * (1 - share)));
+  let failed = sheets.closed;
+  const problems = [...sheets.problems, ...(o.otherFiles || []).map(name => ({ source: 'VGen', name, why: 'não é uma imagem; o arquivo continua no pedido', url: o.url }))];
   for (const i of files) {
     try {
       if (i.error) throw i.error;
-      await addImage(i.avatar ? await roundPhoto(i.blob) : i.blob, i.avatar ? 'Foto de ' + o.client : i.name, i.caption);
+      await addImage(i.avatar || i.icon ? await roundPhoto(i.blob) : i.blob, i.avatar ? 'Foto de ' + o.client : i.name, i.caption);
       if (i.avatar) board.items.at(-1).avatar = true;
-    } catch (e) { console.error('Imagem não carregou:', i.name || 'foto do cliente', e); failed++; }
+      if (i.th) Object.assign(board.items.at(-1), { th: i.th, icon: i.icon });
+    } catch (e) {
+      console.error('Imagem não carregou:', i.name || 'foto do cliente', e);
+      failed++;
+      problems.push({ source: i.source || 'VGen', name: i.avatar ? 'Foto do cliente' : i.icon ? 'Ícone do personagem' : i.caption || i.name, why: reason(i, e), url: i.page || i.url || o.url });
+    }
   }
+  board.items.push(...warnings(problems));
   tidy();
   save();
   await flush(true);
-  toast(failed ? `${failed > 1 ? `${failed} imagens não vieram` : '1 imagem não veio'}. Baixe no VGen e arraste para cá.` : 'Pedido pronto para anotar.');
+  toast(problems.length ? `Atenção: ${problems.length > 1 ? `${problems.length} itens não entraram` : '1 item não entrou'} no quadro. Veja o aviso laranja no topo.` : 'Pedido pronto para anotar.', problems.length ? 12000 : 4000);
   return failed;
 }
 // O quadro carrega em uma aba de fundo e só aparece quando o botão do VGen chega a 100%.
@@ -425,7 +523,8 @@ async function makePNG(maxSide = 6000) {
   const { b, svg } = await toSVG(2000), img = new Image();
   img.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   await img.decode();
-  const f = Math.min(2, maxSide / Math.max(b.w, b.h)), c = document.createElement('canvas');
+  // quadro muito comprido (ficha do Toyhouse): mede pela largura para o texto continuar legível
+  const long = Math.max(b.w, b.h), f = Math.min(2, maxSide / Math.min(long, Math.min(b.w, b.h) * 2), 16000 / long), c = document.createElement('canvas');
   c.width = b.w * f; c.height = b.h * f;
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   URL.revokeObjectURL(img.src);
@@ -471,7 +570,7 @@ stage.onpointerdown = e => {
   }
   const it = byId(hit.dataset.id);
   selected = it.id;
-  drag = { it, start: p, x: it.x, y: it.y, w: it.w, resize: 'resize' in e.target.dataset, pinned: it.type === 'image' ? attached(it) : [] };
+  drag = { link: e.target.dataset.link, it, start: p, x: it.x, y: it.y, w: it.w, resize: 'resize' in e.target.dataset, pinned: it.type === 'image' ? attached(it) : [] };
   render();
 };
 stage.onpointermove = e => {
@@ -492,7 +591,7 @@ stage.onpointermove = e => {
     old ? old.replaceWith(nodeFor(i)) : world.append(nodeFor(i));
   }
 };
-stage.onpointerup = stage.onpointercancel = () => {
+stage.onpointerup = stage.onpointercancel = e => {
   const d = drag; drag = null;
   if (!d || d.pan) return;
   if (d.pen) {
@@ -501,6 +600,7 @@ stage.onpointerup = stage.onpointercancel = () => {
     s.pts = s.pts.map(p => [p[0] - mx, p[1] - my]);
   }
   if (d.it && !d.moved) history.pop();
+  if (d.link && !d.moved && e.type === 'pointerup') window.open(d.link, '_blank', 'noopener');
   render(); save();
   if (d.edit) edit(d.edit);
 };

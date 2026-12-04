@@ -38,6 +38,43 @@
     return { question: text(qp).replace(/\*$/, ''), options, files, answer };
   }
 
+  // Tudo que o cliente escreveu ou ligou no pedido, para procurar endereços.
+  const written = modal => [modal.innerText, ...[...modal.querySelectorAll('a[href]')].map(a => a.href), ...[...modal.querySelectorAll('textarea,input')].map(x => x.value)]
+    .join('\n').replace(/%2F/gi, '/').replace(/%3F/gi, '?').replace(/%3D/gi, '=');
+
+  // Arquivos, pastas e documentos do Google Drive. Um por identificador.
+  function driveLinks(modal) {
+    const found = new Map();
+    for (const [link] of written(modal).matchAll(/\b(?:drive|docs)\.google\.com\/[^\s"'<>()[\]]+/gi)) {
+      const clean = link.replace(/[.,;:!]+$/, '');
+      const id = clean.match(/(?:\/d\/|\/folders\/|[?&]id=)([\w-]{10,})/)?.[1];
+      if (id && !found.has(id)) found.set(id, 'https://' + clean);
+    }
+    return [...found.values()].slice(0, 20);
+  }
+
+  // Endereços de um site citados no pedido, sem repetir o mesmo arquivo.
+  function siteLinks(modal, pattern) {
+    const found = new Map();
+    for (const [link] of written(modal).matchAll(pattern)) {
+      const clean = link.replace(/[.,;:!]+$/, ''), same = clean.split('?')[0].replace('media.discordapp.net', 'cdn.discordapp.com');
+      if (!found.has(same)) found.set(same, 'https://' + clean);
+    }
+    return [...found.values()].slice(0, 30);
+  }
+  const IMGUR = /\b(?:(?:i|m|www)\.)?imgur\.com\/[^\s"'<>()[\]]+/gi;
+  const DISCORD = /\b(?:cdn\.discordapp\.com\/attachments|media\.discordapp\.net\/attachments|discord(?:app)?\.com\/channels)\/[^\s"'<>()[\]]+/gi;
+
+  // Fichas do Toyhouse citadas no pedido. Uma por personagem.
+  function toyhouseLinks(modal) {
+    const found = new Map();
+    for (const [, path] of written(modal).matchAll(/\btoyhou\.se\/(\d+(?:\.[^\s\/?#"'<>()[\]]*)?)/gi)) {
+      const id = parseInt(path, 10), clean = path.replace(/[.,;:!]+$/, '');
+      if (clean.length > (found.get(id)?.length || 0)) found.set(id, clean);
+    }
+    return [...found.values()].slice(0, 5).map(p => 'https://toyhou.se/' + p);
+  }
+
   function readOrder() {
     const items = [...document.querySelectorAll(ITEM)];
     if (!items.length) return null;
@@ -66,7 +103,12 @@
       rating: /^\d+%$/.test(lines[c + 3]) ? lines[c + 3] + ' ' + (lines[c + 4] || '') : '',
       avatar: img ? img.currentSrc || img.src : '', contacts,
       scope: [...modal.querySelectorAll('textarea')].find(t => /^Confirm what/.test(t.placeholder))?.value.trim() || '',
+      url: location.href,
       questions: items.map(readQuestion),
+      toyhouse: toyhouseLinks(modal),
+      drive: driveLinks(modal),
+      imgur: siteLinks(modal, IMGUR),
+      discord: siteLinks(modal, DISCORD),
     };
   }
 
@@ -152,22 +194,21 @@
       if (!order) throw oops('Abra um pedido primeiro');
       const files = order.questions.flatMap(q => q.files);
       const profiles = files.filter(f => f.file === 'Character profile'), pics = files.filter(f => IMG.test(f.file)).length;
-      const parts = pics + profiles.length, read = n => botao.progress(n / parts * .2), empty = [];
+      const parts = pics + profiles.length, read = n => botao.progress(n / parts * .2);
       order.images = await readImages(files, v => read(v * pics));
       for (const [n, f] of profiles.entries()) {
         const found = await readProfile(f);
-        // ficha sem imagem conta como imagem que faltou, e o nome dela fica na lista de outros arquivos
-        if (!found.length) empty.push(f);
+        // ficha sem imagem conta como imagem que faltou, e o quadro avisa qual foi
         order.images.push(...(found.length ? found : [{ name: f.title, caption: f.title, url: '' }]));
         read(pics + n + 1);
       }
-      order.otherFiles = files.filter(f => !IMG.test(f.file) && (!profiles.includes(f) || empty.includes(f))).map(f => f.title === f.file ? f.file : f.title + ' (' + f.file + ')');
+      order.otherFiles = files.filter(f => !IMG.test(f.file) && !profiles.includes(f)).map(f => f.title === f.file ? f.file : f.title + ' (' + f.file + ')');
       order.questions = order.questions.filter(q => !q.files.length).map(({ files, ...q }) => q);
       const { tell, missing } = await sendToBoard(order, v => botao.progress(.2 + v * .79));
       if (missing && !tried.has(order.id)) {
         tried.add(order.id);
         tell('close');
-        throw oops(missing > 1 ? `Faltaram ${missing} imagens, tente de novo` : 'Faltou 1 imagem, tente de novo');
+        throw oops(missing > 1 ? `Faltaram ${missing} referências, tente de novo` : 'Faltou 1 referência, tente de novo');
       }
       tried.delete(order.id);
       await botao.progress(1);
