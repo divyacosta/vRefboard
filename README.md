@@ -43,9 +43,9 @@ No Firefox a extensão ainda precisa ser carregada de novo cada vez que ele é a
 
 ![Botão mostrando o progresso da leitura](imagens/botao.png)
 
-No quadro você pode mover as peças, desenhar, escrever notas e arrastar outras imagens para dentro. Para levar a outro programa, salve ou copie em PNG ou SVG. No SVG, cada elemento fica solto.
+No quadro você pode mover as peças, desenhar, escrever notas e arrastar outras imagens para dentro. Nas notas, **Enter** conclui e **Shift+Enter** pula linha. **Resetar** apaga as notas e os desenhos e põe as peças de volta no lugar (o **Desfazer** traz de volta). Para levar a outro programa, salve ou copie em PNG ou SVG. No SVG, cada elemento fica solto.
 
-Para rever quadros antigos, clique no ícone da extensão na barra do navegador.
+Cada vez que você clica no botão do VGen, o pedido abre limpo, sem as anotações de antes: salve ou copie antes de puxar de novo. O ícone da extensão, na barra do navegador, reabre o último quadro como você deixou. Para rever outro, abra o pedido no VGen e clique no botão de novo.
 
 ## Como atualizar
 
