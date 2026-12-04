@@ -1,0 +1,8 @@
+{
+  "description": {
+    "message": "Abre um pedido do VGen em um quadro para anotar e exportar em PNG ou SVG."
+  },
+  "openBoards": {
+    "message": "Abrir meus quadros"
+  }
+}
