@@ -113,7 +113,7 @@ void main(){
     const t = performance.now(), dt = (t - count.t) / 1000; count.t = t;
     shown = Math.min(goal, ease(shown, goal, 6, dt) + dt * .04);
     bar.style.transform = `scaleX(${shown})`;
-    text.textContent = `Lendo… ${Math.floor(shown * 100)}%`;
+    text.textContent = I18N.t('Lendo… {0}%', Math.floor(shown * 100));
     if (shown >= 1) { clearInterval(timer); full?.(); }
   }
   return {
@@ -137,6 +137,7 @@ void main(){
       back = setTimeout(reset, 6000);
     },
     reset,
+    rename(words) { label = words; if (!busy && !bad) say(label); },
   };
   function reset() {
     busy = held = bad = btn.disabled = false;

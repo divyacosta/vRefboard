@@ -1,9 +1,10 @@
 // Imgur e imagens do Discord citados no pedido. Cada site ganha a sua parte do quadro.
 const Links = (() => {
+  const { L } = I18N;
   const PICTURE = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
   const short = s => (s.length > 34 ? '…' + s.slice(-33) : s);
-  const EXPIRED = 'o link do Discord venceu ou o arquivo foi apagado (esses links valem por pouco tempo). Peça ao cliente para mandar a imagem de novo.';
-  const GONE = 'o Imgur não entrega esta imagem: ela pode ter sido apagada, ser privada ou o site estar bloqueado para você';
+  const EXPIRED = L('o link do Discord venceu ou o arquivo foi apagado (esses links valem por pouco tempo). Peça ao cliente para mandar a imagem de novo.');
+  const GONE = L('o Imgur não entrega esta imagem: ela pode ter sido apagada, ser privada ou o site estar bloqueado para você');
 
   async function page(url) {
     const stop = new AbortController(), late = setTimeout(() => stop.abort(), 30000);
@@ -32,11 +33,11 @@ const Links = (() => {
       const cover = doc.querySelector('meta[property="og:image"]')?.content.match(/i\.imgur\.com\/(\w+)\.(\w{3,5})/);
       if (!cover) throw new Error('álbum sem imagens');
       found = [[cover[1], cover[2]]];
-      out.problems.push({ name: 'Resto do álbum do Imgur', why: 'só a capa pôde ser lida; abra o link para ver se há mais imagens', url: link });
+      out.problems.push({ name: L('Resto do álbum do Imgur'), why: L('só a capa pôde ser lida; abra o link para ver se há mais imagens'), url: link });
     }
     [...new Map(found)].forEach(([hash, ext], n) => {
-      if (/^(mp4|webm)$/i.test(ext)) return out.problems.push({ name: `Vídeo ${n + 1} do álbum`, why: 'o quadro não mostra vídeo', url: `https://i.imgur.com/${hash}.${ext}` });
-      picture(out, hash, ext, link, `álbum ${id} · ${n + 1}`);
+      if (/^(mp4|webm)$/i.test(ext)) return out.problems.push({ name: L('Vídeo {0} do álbum', n + 1), why: L('o quadro não mostra vídeo'), url: `https://i.imgur.com/${hash}.${ext}` });
+      picture(out, hash, ext, link, L('álbum {0} · {1}', id, n + 1));
     });
   }
 
@@ -44,21 +45,21 @@ const Links = (() => {
     const u = new URL(link), parts = u.pathname.split('/').filter(Boolean);
     if (u.hostname === 'i.imgur.com') {
       const [, id, ext] = parts[0]?.match(/^(\w+)\.(\w+)$/) || [null, parts[0], 'jpg'];
-      if (/^(mp4|webm)$/i.test(ext)) return out.problems.push({ name: parts[0], why: 'o quadro não mostra vídeo', url: link });
+      if (/^(mp4|webm)$/i.test(ext)) return out.problems.push({ name: parts[0], why: L('o quadro não mostra vídeo'), url: link });
       return picture(out, id, ext === 'gifv' ? 'gif' : ext, link, id);
     }
     // o identificador é o fim do endereço, mesmo quando vem com o título na frente
     const id = parts.at(-1)?.split('.')[0].split('-').at(-1);
     if (parts[0] === 'a' || parts[0] === 'gallery') return album(out, id, link);
-    if (parts.length !== 1) return out.problems.push({ name: 'Página do Imgur', why: 'perfis, buscas e marcadores não são lidos; só imagens e álbuns', url: link });
+    if (parts.length !== 1) return out.problems.push({ name: L('Página do Imgur'), why: L('perfis, buscas e marcadores não são lidos; só imagens e álbuns'), url: link });
     picture(out, id, 'jpg', link, id);
   }
 
   function discord(out, link) {
     const u = new URL(link);
-    if (!/^\/attachments\//.test(u.pathname)) return out.problems.push({ name: 'Mensagem ou canal do Discord', why: 'o vRefboard não lê conversas; só o endereço direto de uma imagem', url: link });
+    if (!/^\/attachments\//.test(u.pathname)) return out.problems.push({ name: L('Mensagem ou canal do Discord'), why: L('o vRefboard não lê conversas; só o endereço direto de uma imagem'), url: link });
     const parts = u.pathname.split('/').filter(Boolean), file = decodeURIComponent(parts.at(-1));
-    if (!PICTURE.test(file)) return out.problems.push({ name: file, why: 'não é uma imagem que o quadro mostra', url: link });
+    if (!PICTURE.test(file)) return out.problems.push({ name: file, why: L('não é uma imagem que o quadro mostra'), url: link });
     // o endereço original, sem os pedidos de redução de tamanho
     u.hostname = 'cdn.discordapp.com';
     for (const k of ['width', 'height', 'format', 'quality']) u.searchParams.delete(k);
@@ -76,7 +77,7 @@ const Links = (() => {
       catch (e) {
         console.error(name + ' não abriu:', link, e);
         closed++;
-        out.problems.push({ name: `Link do ${name} que não abriu`, why: GONE, url: link });
+        out.problems.push({ name: L('Link do {0} que não abriu', name), why: GONE, url: link });
       }
       step((n + 1) / links.length);
     }

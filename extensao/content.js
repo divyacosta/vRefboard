@@ -1,5 +1,6 @@
 // Só lê o pedido que está aberto, e só quando o botão é clicado.
 (() => {
+  const { t } = I18N;
   const ITEM = '[data-request-form-screen-item]';
   const IMG = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
   const text = e => (e ? (e.innerText || '').trim() : '');
@@ -167,14 +168,14 @@
 
   // Acompanha o quadro, que baixa as imagens em uma aba de fundo. Devolve quantas faltaram e como mandar a aba aparecer ou fechar.
   const sendToBoard = (order, step) => new Promise((ok, no) => {
-    const late = setTimeout(() => { chrome.runtime.onConnect.removeListener(link); no(oops('O quadro não abriu, tente de novo')); }, 20000);
+    const late = setTimeout(() => { chrome.runtime.onConnect.removeListener(link); no(oops(t('O quadro não abriu, tente de novo'))); }, 20000);
     function link(port) {
       clearTimeout(late);
       chrome.runtime.onConnect.removeListener(link);
-      const closed = () => oops('O quadro foi fechado, tente de novo');
+      const closed = () => oops(t('O quadro foi fechado, tente de novo'));
       const tell = m => { try { port.postMessage(m); } catch { throw closed(); } };
       port.onMessage.addListener(m => {
-        if (m.error) no(oops('Não deu para montar o quadro'));
+        if (m.error) no(oops(t('Não deu para montar o quadro')));
         else if ('missing' in m) ok({ tell, missing: m.missing });
         else step(m.step);
       });
@@ -185,13 +186,13 @@
   });
 
   const tried = new Set();   // pedidos em que faltou imagem: a segunda tentativa abre com o que tiver
-  const botao = vrbBotao('Abrir no vRefboard', async () => {
+  const botao = vrbBotao(t('Abrir no vRefboard'), async () => {
     botao.busy();
     try {
       // a extensão foi recarregada com esta página aberta
-      if (!chrome.runtime?.id) throw oops('Recarregue a página');
+      if (!chrome.runtime?.id) throw oops(t('Recarregue a página'));
       const order = readOrder();
-      if (!order) throw oops('Abra um pedido primeiro');
+      if (!order) throw oops(t('Abra um pedido primeiro'));
       const files = order.questions.flatMap(q => q.files);
       const profiles = files.filter(f => f.file === 'Character profile'), pics = files.filter(f => IMG.test(f.file)).length;
       const parts = pics + profiles.length, read = n => botao.progress(n / parts * .2);
@@ -208,7 +209,7 @@
       if (missing && !tried.has(order.id)) {
         tried.add(order.id);
         tell('close');
-        throw oops(missing > 1 ? `Faltaram ${missing} referências, tente de novo` : 'Faltou 1 referência, tente de novo');
+        throw oops(missing > 1 ? t('Faltaram {0} referências, tente de novo', missing) : t('Faltou 1 referência, tente de novo'));
       }
       tried.delete(order.id);
       await botao.progress(1);
@@ -218,8 +219,9 @@
       botao.reset();
     } catch (e) {
       console.error('vRefboard:', e);
-      botao.fail(e.forUser ? e.message : chrome.runtime?.id ? 'Não deu certo, tente de novo' : 'Recarregue a página');
+      botao.fail(e.forUser ? e.message : t(chrome.runtime?.id ? 'Não deu certo, tente de novo' : 'Recarregue a página'));
     }
   });
+  I18N.onChange(() => botao.rename(t('Abrir no vRefboard')));
   setInterval(() => botao.show(location.pathname.startsWith('/creator') && !!document.querySelector(ITEM)), 700);
 })();

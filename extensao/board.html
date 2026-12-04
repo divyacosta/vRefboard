@@ -9,31 +9,33 @@
 <body>
 <header>
   <div id="brand"><img src="icones/48.png" width="28" height="28" alt="">vRefboard</div>
-  <div class="out" role="group" aria-label="PNG"><b>PNG</b><button id="png-save" class="main">Salvar</button><button id="png-copy">Copiar</button></div>
-  <div class="out" role="group" aria-label="SVG"><b>SVG</b><button id="svg-save" class="main">Salvar</button><button id="svg-copy">Copiar</button></div>
+  <div class="out" role="group" aria-label="PNG"><b>PNG</b><button id="png-save" class="main" data-t="Salvar">Salvar</button><button id="png-copy" data-t="Copiar">Copiar</button></div>
+  <div class="out" role="group" aria-label="SVG"><b>SVG</b><button id="svg-save" class="main" data-t="Salvar">Salvar</button><button id="svg-copy" data-t="Copiar">Copiar</button></div>
+  <div id="langs" role="group" aria-label="Idioma / Language"><button data-lang="pt-BR" title="Português (Brasil)" lang="pt-BR">PT</button><button data-lang="en-US" title="English (US)" lang="en-US">EN</button></div>
 </header>
 <svg id="stage"><g id="world"></g></svg>
-<div id="dock" role="toolbar" aria-label="Ferramentas">
-  <button data-tool="move" title="Mover (V)"><svg viewBox="0 0 20 20"><path d="M4 3l12 6-5 2-2 5z"/></svg>Mover</button>
-  <button data-tool="pen" title="Caneta (P)"><svg viewBox="0 0 20 20"><path d="M3 17l1-4L14 3l3 3L7 16zM12 5l3 3"/></svg>Caneta</button>
-  <span id="inks" role="group" aria-label="Cor da caneta">
-    <button data-ink="#e5383b" aria-label="Vermelho"></button>
-    <button data-ink="#0b6bff" aria-label="Azul"></button>
-    <button data-ink="#12a150" aria-label="Verde"></button>
-    <button data-ink="#ffffff" aria-label="Branco"></button>
-    <input type="color" id="color" value="#e5383b" aria-label="Outra cor" title="Outra cor">
+<div id="dock" role="toolbar" aria-label="Ferramentas" data-t-label="Ferramentas">
+  <button data-tool="move" title="Mover (V)" data-t-title="Mover (V)"><svg viewBox="0 0 20 20"><path d="M4 3l12 6-5 2-2 5z"/></svg><span data-t="Mover">Mover</span></button>
+  <button data-tool="pen" title="Caneta (P)" data-t-title="Caneta (P)"><svg viewBox="0 0 20 20"><path d="M3 17l1-4L14 3l3 3L7 16zM12 5l3 3"/></svg><span data-t="Caneta">Caneta</span></button>
+  <span id="inks" role="group" aria-label="Cor da caneta" data-t-label="Cor da caneta">
+    <button data-ink="#e5383b" aria-label="Vermelho" data-t-label="Vermelho"></button>
+    <button data-ink="#0b6bff" aria-label="Azul" data-t-label="Azul"></button>
+    <button data-ink="#12a150" aria-label="Verde" data-t-label="Verde"></button>
+    <button data-ink="#ffffff" aria-label="Branco" data-t-label="Branco"></button>
+    <input type="color" id="color" value="#e5383b" aria-label="Outra cor" title="Outra cor" data-t-label="Outra cor" data-t-title="Outra cor">
   </span>
-  <button data-tool="note" title="Nota (N)"><svg viewBox="0 0 20 20"><path d="M3 3h14v9l-5 5H3zM17 12h-5v5"/></svg>Nota</button>
+  <button data-tool="note" title="Nota (N)" data-t-title="Nota (N)"><svg viewBox="0 0 20 20"><path d="M3 3h14v9l-5 5H3zM17 12h-5v5"/></svg><span data-t="Nota">Nota</span></button>
   <i></i>
-  <button id="tidy"><svg viewBox="0 0 20 20"><path d="M3 3h5v14H3zM11 3h6v6h-6zM11 12h6v5h-6z"/></svg>Resetar</button>
-  <button id="undo" title="Desfazer (Ctrl+Z)"><svg viewBox="0 0 20 20"><path d="M7 4L3 8l4 4M3 8h9a4 4 0 010 8H8"/></svg>Desfazer</button>
+  <button id="tidy"><svg viewBox="0 0 20 20"><path d="M3 3h5v14H3zM11 3h6v6h-6zM11 12h6v5h-6z"/></svg><span data-t="Resetar">Resetar</span></button>
+  <button id="undo" title="Desfazer (Ctrl+Z)" data-t-title="Desfazer (Ctrl+Z)"><svg viewBox="0 0 20 20"><path d="M7 4L3 8l4 4M3 8h9a4 4 0 010 8H8"/></svg><span data-t="Desfazer">Desfazer</span></button>
 </div>
 <div id="empty" hidden>
-  <h1>Nenhum pedido aberto</h1>
-  <p>Abra um pedido no VGen e clique em “Abrir no vRefboard”.</p>
-  <a href="https://vgen.co/creator">Ir para meus pedidos</a>
+  <h1 data-t="Nenhum pedido aberto">Nenhum pedido aberto</h1>
+  <p data-t="Abra um pedido no VGen e clique em “Abrir no vRefboard”.">Abra um pedido no VGen e clique em “Abrir no vRefboard”.</p>
+  <a href="https://vgen.co/creator" data-t="Ir para meus pedidos">Ir para meus pedidos</a>
 </div>
 <div id="toast" role="status"></div>
+<script src="i18n.js"></script>
 <script src="toyhouse.js"></script>
 <script src="drive.js"></script>
 <script src="links.js"></script>

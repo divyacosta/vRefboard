@@ -1,4 +1,5 @@
 const $ = s => document.querySelector(s);
+const { t, L, show } = I18N;
 const stage = $('#stage'), world = $('#world');
 const FONT = 'Segoe UI, Arial, sans-serif';
 // Cores do VGen
@@ -13,8 +14,12 @@ const LOOKS = {
   answer: { x: 34, y: 30, gap: 8, bg: PANEL, title: { size: 28, fill: MUTED, lh: 1.33 }, text: { size: 34, fill: INK, lh: 1.44 } },
   meta: { x: 18, y: 30, gap: 4, title: { size: 24, fill: '#8c8c99', lh: 1.35 }, text: { size: 26, fill: MUTED, lh: 1.42 } },
 };
-const role = c => c.warn ? 'warn' : c.big ? 'big' : c.th ? 'answer' : c.title === 'Entrega até' ? 'due' : /^extra info/i.test(c.title) ? 'extra' :
-  /^(ID da comissão|Status|Enviado em|Início previsto|Pago em|Contatos do cliente|How will you be using this commission.*)$/i.test(c.title) ? 'meta' : 'answer';
+// o tipo do cartão sai do título em português, qualquer que seja o idioma escolhido
+const role = c => {
+  const title = show(c.title, 'pt-BR');
+  return c.warn ? 'warn' : c.big ? 'big' : c.th ? 'answer' : title === 'Entrega até' ? 'due' : /^extra info/i.test(title) ? 'extra' :
+    /^(ID da comissão|Status|Enviado em|Início previsto|Pago em|Contatos do cliente|How will you be using this commission.*)$/i.test(title) ? 'meta' : 'answer';
+};
 const uid = () => crypto.randomUUID();
 
 /* ---------- armazenamento local ---------- */
@@ -42,7 +47,7 @@ async function flush(strict) {
   const b = unsaved; unsaved = null;
   if (!b) return;
   try { await store('boards', 'readwrite', s => s.put(b)); sync.postMessage(b.id); }
-  catch (e) { if (strict) throw e; console.error(e); toast('Não deu para salvar. Copie suas anotações antes de fechar esta aba.', 15000); }
+  catch (e) { if (strict) throw e; console.error(e); toast(t('Não deu para salvar. Copie suas anotações antes de fechar esta aba.'), 15000); }
 }
 function save() {
   if (unsaved && unsaved !== board) flush();
@@ -89,31 +94,31 @@ function wrap(str, width, size, weight) {
 function textBlock(str, width, { size, weight = 400, fill, lh = 1.5, y = 0, x = 20, links }) {
   // Opções que o cliente não marcou (○) ficam apagadas.
   // Nos avisos, um endereço (mesmo quebrado em várias linhas) é clicável inteiro.
-  const lines = String(str).split('\n').flatMap(p => wrap(p, width, size, weight).map(l => ({ l, dim: p.startsWith('○'), link: links && p.startsWith('https://') && p }))), step = Math.round(size * lh);
+  const lines = show(str).split('\n').flatMap(p => wrap(p, width, size, weight).map(l => ({ l, dim: p.startsWith('○'), link: links && p.startsWith('https://') && p }))), step = Math.round(size * lh);
   const t = el('text', { 'font-family': FONT, 'font-size': size, 'font-weight': weight, fill });
   lines.forEach(({ l, dim, link }, i) => t.append(el('tspan', { x, y: y + size + i * step, ...(dim && { fill: MUTED }), ...(link && { 'data-link': link, 'text-decoration': 'underline', style: 'cursor:pointer' }) }, l)));
   return { node: t, height: lines.length * step };
 }
 function draw(it, href) {
-  const g = el('g', { id: (it.caption || it.title || it.name || { note: 'Nota', stroke: 'Anotação' }[it.type]).slice(0, 60), transform: `translate(${it.x} ${it.y})` });
+  const g = el('g', { id: show(it.caption || it.title || it.name || t({ note: 'Nota', stroke: 'Anotação' }[it.type])).slice(0, 60), transform: `translate(${it.x} ${it.y})` });
   if (it.type === 'image') {
     g.append(el('image', { href, width: it.w, height: it.h }));
-    let caption = it.caption;
+    let caption = show(it.caption);
     // nas partes de links a legenda é um nome de arquivo: fica em uma linha, mantendo o final
     while (it.th && caption.length > 4 && wrap(caption, it.w, 28, 600).length > 1) caption = '…' + caption.slice(caption.startsWith('…') ? 2 : 1);
     if (caption) g.append(textBlock(caption, it.w, { size: 28, weight: 600, fill: '#8c8c99', y: it.h + 8, x: 0 }).node);
   } else if (it.type === 'stroke') {
     g.append(el('path', { d: 'M' + it.pts.map(p => p.map(n => n.toFixed(1)).join(' ')).join('L'), fill: 'none', stroke: it.color, 'stroke-width': it.size, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
   } else if (it.type === 'note') {
-    const t = textBlock(it.text || 'Escreva aqui', it.w - 40, { size: 30, fill: '#1c1c26', lh: 1.45, y: 14 });
-    it.h = t.height + 28;
-    g.append(el('rect', { width: it.w, height: it.h, rx: 4, fill: '#ffe98a' }), t.node);
+    const body = textBlock(it.text || t('Escreva aqui'), it.w - 40, { size: 30, fill: '#1c1c26', lh: 1.45, y: 14 });
+    it.h = body.height + 28;
+    g.append(el('rect', { width: it.w, height: it.h, rx: 4, fill: '#ffe98a' }), body.node);
   } else {
     const kind = role(it), look = LOOKS[kind], x = look.x + (it.inset || 0), parts = [];
     let y = look.y;
     const add = (str, o, gap = 0) => { const t = textBlock(str, it.w - x - look.x, { x, y, ...o }); parts.push(t.node); y += t.height + gap; };
     if (it.title) add(it.title, look.title, look.gap);
-    const [, day, year] = kind === 'due' && it.text.match(/^(.+) (de \d{4})$/) || [];
+    const [, day, year] = kind === 'due' && show(it.text).match(/^(.+?),? ((?:de )?\d{4})$/) || [];
     if (it.text) add(day || it.text, look.text);
     if (year) add(year, { ...look.text, size: 38, weight: 400 });
     it.h = Math.max(y + look.y, it.minH || 0);
@@ -236,7 +241,7 @@ function tidy() {
   const answers = only('answer'), per = answers.length > 5 ? Math.ceil(answers.length / Math.ceil(answers.length / 5)) : 5;
   for (let n = 0; n < answers.length; n += per) top = lineUp(answers.slice(n, n + per), top, GAP) + GAP;
   for (const th of new Set(board.items.map(i => i.th).filter(Boolean))) top = sheet(th, top + 48, pins);
-  const meta = only('meta'), longest = c => Math.max(c.title.length / 2, ...c.text.split('\n').map(t => t.length));
+  const meta = only('meta'), longest = c => Math.max(show(c.title).length / 2, ...show(c.text).split('\n').map(l => l.length));
   if (meta.length) lineUp(meta, top + 12, 0, c => Math.min(28, Math.max(14, longest(c))));
 }
 
@@ -274,27 +279,27 @@ async function addImage(blob, name, caption = '', at) {
   const w = 440;
   board.items.push({ id: uid(), type: 'image', blob: key, name, caption, x: at?.x ?? 480, y: at?.y ?? 0, w, h: w * img.naturalHeight / img.naturalWidth });
 }
-function ptDate(s) {
+// as datas do VGen vêm em inglês; no quadro seguem o idioma escolhido
+function boardDate(s) {
   const [, date, h, m, half] = s.match(/^(.+?)(?: at (\d+):(\d+)(am|pm))?$/i), day = date.includes(','), d = new Date(day ? date : '1 ' + date);
   if (isNaN(d)) return s;
-  const out = d.toLocaleDateString('pt-BR', { day: day ? 'numeric' : undefined, month: 'long', year: 'numeric' });
-  return h ? `${out}, ${String(h % 12 + (/pm/i.test(half) ? 12 : 0)).padStart(2, '0')}:${m}` : out;
+  return I18N.date(d.getFullYear(), d.getMonth(), day ? d.getDate() : 0, h ? [h % 12 + (/pm/i.test(half) ? 12 : 0), +m] : null);
 }
 function orderCards(o) {
   const card = (title, text, look = {}) => ({ id: uid(), type: 'card', title, text, ...look, x: 0, y: 0, w: SIDE, h: 0 });
   const fact = (title, text) => text && card(title, text);
-  const option = p => (p.checked ? '✓ ' : '○ ') + [p.name, p.text].filter(Boolean).join(': ') + (p.price ? ` (${p.price})` : '');
+  const option = p => (p.checked ? '✓ ' : '○ ') + [p.name === 'Outro' ? L('Outro') : p.name, p.text].filter(Boolean).join(': ') + (p.price ? ` (${p.price})` : '');
   return [
     card(o.title, [o.client, o.handle, o.rating].filter(Boolean).join(' · '), { big: true }),
-    fact('ID da comissão', o.id),
-    fact('Status', o.status),
-    fact('Enviado em', o.submitted && ptDate(o.submitted)),
-    fact('Início previsto', o.start && ptDate(o.start)),
-    fact('Entrega até', o.due && ptDate(o.due)),
-    fact('Pago em', (o.paid || []).map(ptDate).join('\n')),
-    o.contacts?.length && card('Contatos do cliente', o.contacts.join('\n')),
-    ...o.questions.map(q => card(q.question, q.options.filter(p => p.checked || p.name !== 'Outro').map(option).join('\n') || q.answer || 'Sem resposta')),
-    o.scope && card('Combinado na proposta', o.scope),
+    fact(L('ID da comissão'), o.id),
+    fact(L('Status'), o.status),
+    fact(L('Enviado em'), o.submitted && boardDate(o.submitted)),
+    fact(L('Início previsto'), o.start && boardDate(o.start)),
+    fact(L('Entrega até'), o.due && boardDate(o.due)),
+    fact(L('Pago em'), (o.paid || []).map(boardDate).join('\n')),
+    o.contacts?.length && card(L('Contatos do cliente'), o.contacts.join('\n')),
+    ...o.questions.map(q => card(q.question, q.options.filter(p => p.checked || p.name !== 'Outro').map(option).join('\n') || q.answer || L('Sem resposta'))),
+    o.scope && card(L('Combinado na proposta'), o.scope),
   ].filter(Boolean);
 }
 async function roundPhoto(blob) {
@@ -360,9 +365,9 @@ async function readSheets(o, step) {
     } catch (e) {
       console.error('Toyhouse não abriu:', url, e);
       closed++;
-      problems.push({ source: 'Toyhouse', url, name: 'A ficha inteira', why: /respondeu 404/.test(e.message) ?
-        'o site responde "página não encontrada": a ficha pode ser privada, ter sido apagada ou o link estar errado. Entre na sua conta e abra o link; se não abrir, peça ao cliente acesso ou um link novo.' :
-        'o site não deixou ler. Abra o link, passe pela verificação ou aviso se aparecer (entre na conta, se a ficha pedir) e puxe o pedido de novo.' });
+      problems.push({ source: 'Toyhouse', url, name: L('A ficha inteira'), why: /respondeu 404/.test(e.message) ?
+        L('o site responde "página não encontrada": a ficha pode ser privada, ter sido apagada ou o link estar errado. Entre na sua conta e abra o link; se não abrir, peça ao cliente acesso ou um link novo.') :
+        L('o site não deixou ler. Abra o link, passe pela verificação ou aviso se aparecer (entre na conta, se a ficha pedir) e puxe o pedido de novo.') });
     }
     step(++done / total);
   }
@@ -380,20 +385,20 @@ async function readSheets(o, step) {
 const linkCount = o => ['toyhouse', 'drive', 'imgur', 'discord'].reduce((t, k) => t + (o[k]?.length || 0), 0);
 // Por que uma imagem não chegou, em palavras de gente.
 function reason(f, e) {
-  if (!f.url) return 'não achei o link da imagem no VGen';
+  if (!f.url) return L('não achei o link da imagem no VGen');
   if (f.hint) return f.hint;
-  if (/^\d{3}$/.test(e.message)) return 'o site respondeu com o erro ' + e.message;
-  if (e.name === 'AbortError') return 'demorou demais para chegar';
-  if (e.message === 'imagem inválida' || e.name === 'InvalidStateError') return 'o arquivo não abriu como imagem (formato que o navegador não lê, arquivo grande demais ou link fechado)';
-  return 'a conexão com o site falhou';
+  if (/^\d{3}$/.test(e.message)) return L('o site respondeu com o erro {0}', e.message);
+  if (e.name === 'AbortError') return L('demorou demais para chegar');
+  if (e.message === 'imagem inválida' || e.name === 'InvalidStateError') return L('o arquivo não abriu como imagem (formato que o navegador não lê, arquivo grande demais ou link fechado)');
+  return L('a conexão com o site falhou');
 }
 // Um aviso por site, com nome, motivo e endereço completo de cada arquivo que ficou de fora.
 function warnings(problems) {
   return [...new Set(problems.map(p => p.source))].map(source => {
     const list = problems.filter(p => p.source === source);
-    const text = list.map(p => [p.name, 'Motivo: ' + p.why, p.url].filter(Boolean).join('\n')).join('\n\n');
-    return { id: uid(), type: 'card', warn: true, title: '⚠ Não entrou no quadro · ' + source + ' (' + list.length + ')',
-      text: text + '\n\nAbra o link (clique nele), baixe o arquivo e arraste para o quadro.', x: 0, y: 0, w: FULL, h: 0 };
+    const text = list.map(p => [p.name, L('Motivo: {0}', p.why), p.url].filter(Boolean).join('\n')).join('\n\n');
+    return { id: uid(), type: 'card', warn: true, title: L('⚠ Não entrou no quadro · {0} ({1})', source, list.length),
+      text: text + '\n\n' + L('Abra o link (clique nele), baixe o arquivo e arraste para o quadro.'), x: 0, y: 0, w: FULL, h: 0 };
   });
 }
 async function importOrder(o, step = () => {}) {
@@ -401,7 +406,7 @@ async function importOrder(o, step = () => {}) {
   // Puxar do VGen sempre abre o pedido limpo, sem notas, desenhos ou mudanças de antes.
   // Só as imagens do próprio pedido que já estão salvas são aproveitadas, para não baixar de novo.
   const links = linkCount(o), share = links ? .1 : 0;
-  if (links) toast('Lendo os links de referência…', 60000);
+  if (links) toast(t('Lendo os links de referência…'), 60000);
   const sheets = await readSheets(o, v => step(v * share));
   const wanted = [...o.images, ...sheets.images];
   const kept = old?.items.filter(x => x.type === 'image' && (x.avatar || wanted.some(i => i.name === x.name))) || [];
@@ -409,29 +414,30 @@ async function importOrder(o, step = () => {}) {
   await loadImages();
   board.v = LAYOUT;
   render();
-  toast('Trazendo as imagens de referência…', 60000);
+  toast(t('Trazendo as imagens de referência…'), 60000);
   const files = wanted.filter(i => !board.items.some(x => x.name === i.name));
   if (o.avatar && !board.items.some(i => i.avatar)) files.unshift({ url: o.avatar, avatar: true });
   await fetchAll(files, v => step(share + v * (1 - share)));
   let failed = sheets.closed;
-  const problems = [...sheets.problems, ...(o.otherFiles || []).map(name => ({ source: 'VGen', name, why: 'não é uma imagem; o arquivo continua no pedido', url: o.url }))];
+  const problems = [...sheets.problems, ...(o.otherFiles || []).map(name => ({ source: 'VGen', name, why: L('não é uma imagem; o arquivo continua no pedido'), url: o.url }))];
   for (const i of files) {
     try {
       if (i.error) throw i.error;
-      await addImage(i.avatar || i.icon ? await roundPhoto(i.blob) : i.blob, i.avatar ? 'Foto de ' + o.client : i.name, i.caption);
+      await addImage(i.avatar || i.icon ? await roundPhoto(i.blob) : i.blob, i.avatar ? L('Foto de {0}', o.client) : i.name, i.caption);
       if (i.avatar) board.items.at(-1).avatar = true;
       if (i.th) Object.assign(board.items.at(-1), { th: i.th, icon: i.icon });
     } catch (e) {
       console.error('Imagem não carregou:', i.name || 'foto do cliente', e);
       failed++;
-      problems.push({ source: i.source || 'VGen', name: i.avatar ? 'Foto do cliente' : i.icon ? 'Ícone do personagem' : i.caption || i.name, why: reason(i, e), url: i.page || i.url || o.url });
+      problems.push({ source: i.source || 'VGen', name: i.avatar ? L('Foto do cliente') : i.icon ? L('Ícone do personagem') : i.caption || i.name, why: reason(i, e), url: i.page || i.url || o.url });
     }
   }
   board.items.push(...warnings(problems));
   tidy();
   save();
   await flush(true);
-  toast(problems.length ? `Atenção: ${problems.length > 1 ? `${problems.length} itens não entraram` : '1 item não entrou'} no quadro. Veja o aviso laranja no topo.` : 'Pedido pronto para anotar.', problems.length ? 12000 : 4000);
+  toast(problems.length > 1 ? t('Atenção: {0} itens não entraram no quadro. Veja o aviso laranja no topo.', problems.length) :
+    t(problems.length ? 'Atenção: 1 item não entrou no quadro. Veja o aviso laranja no topo.' : 'Pedido pronto para anotar.'), problems.length ? 12000 : 4000);
   return failed;
 }
 // O quadro carrega em uma aba de fundo e só aparece quando o botão do VGen chega a 100%.
@@ -458,6 +464,7 @@ async function loadImages() {
 async function openBoard(id) {
   let vgen = null, missing = 0;
   try {
+    await I18N.ready;
     await flush();
     const key = 'pending:' + id, area = globalThis.chrome?.storage?.local;
     const order = id && area ? (await area.get(key))[key] : null;
@@ -481,7 +488,7 @@ async function openBoard(id) {
     vgen?.end(missing);
   } catch (e) {
     console.error(e);
-    toast('Não deu para abrir este pedido. Tente de novo pelo VGen.', 15000);
+    toast(t('Não deu para abrir este pedido. Tente de novo pelo VGen.'), 15000);
     vgen?.fail();
   }
   importing = false;
@@ -501,7 +508,7 @@ async function dataURL(key, maxSide) {
 async function toSVG(maxSide, { loose = false } = {}) {
   const b = bounds();
   const root = el('svg', { xmlns: 'http://www.w3.org/2000/svg', width: Math.ceil(b.w), height: Math.ceil(b.h), viewBox: `${b.x} ${b.y} ${b.w} ${b.h}` });
-  if (!loose) root.append(el('rect', { id: 'Fundo', x: b.x, y: b.y, width: b.w, height: b.h, fill: BG }));
+  if (!loose) root.append(el('rect', { id: t('Fundo'), x: b.x, y: b.y, width: b.w, height: b.h, fill: BG }));
   for (const it of board.items) {
     const g = draw(it, it.blob && await dataURL(it.blob, maxSide)), only = g.firstChild;
     if (!loose || g.childNodes.length > 1) { root.append(g); continue; }
@@ -531,22 +538,22 @@ async function makePNG(maxSide = 6000) {
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('PNG vazio')), 'image/png'));
 }
 async function busy(btn, fn) {
-  if (!board) return toast('Abra um pedido primeiro.');
+  if (!board) return toast(t('Abra um pedido primeiro.'));
   btn.disabled = true;
-  toast('Preparando…', 60000);
+  toast(t('Preparando…'), 60000);
   try { await fn(); } catch (e) {
     console.error(e);
-    toast(e.name === 'NotAllowedError' ? 'O Chrome bloqueou a cópia. Clique no quadro e tente de novo.' : 'Não deu certo. Tente de novo.', 6000);
+    toast(t(e.name === 'NotAllowedError' ? 'O Chrome bloqueou a cópia. Clique no quadro e tente de novo.' : 'Não deu certo. Tente de novo.'), 6000);
   }
   btn.disabled = false;
 }
 const svgBlob = async type => new Blob([(await toSVG(2500, { loose: true })).svg], { type });
 const copy = (type, blob) => navigator.clipboard.write([new ClipboardItem({ [type]: blob })]);
-$('#png-save').onclick = e => busy(e.currentTarget, async () => { download(await makePNG(), '.png'); toast('PNG salvo nos downloads.'); });
-$('#png-copy').onclick = e => busy(e.currentTarget, async () => { await copy('image/png', makePNG(4000)); toast('PNG copiado. Cole com Ctrl+V.'); });
-$('#svg-save').onclick = e => busy(e.currentTarget, async () => { download(await svgBlob('image/svg+xml'), '.svg'); toast('SVG salvo nos downloads.'); });
+$('#png-save').onclick = e => busy(e.currentTarget, async () => { download(await makePNG(), '.png'); toast(t('PNG salvo nos downloads.')); });
+$('#png-copy').onclick = e => busy(e.currentTarget, async () => { await copy('image/png', makePNG(4000)); toast(t('PNG copiado. Cole com Ctrl+V.')); });
+$('#svg-save').onclick = e => busy(e.currentTarget, async () => { download(await svgBlob('image/svg+xml'), '.svg'); toast(t('SVG salvo nos downloads.')); });
 // Como texto, porque é assim que o Figma reconhece um SVG colado.
-$('#svg-copy').onclick = e => busy(e.currentTarget, async () => { await copy('text/plain', svgBlob('text/plain')); toast('SVG copiado. Cole com Ctrl+V.'); });
+$('#svg-copy').onclick = e => busy(e.currentTarget, async () => { await copy('text/plain', svgBlob('text/plain')); toast(t('SVG copiado. Cole com Ctrl+V.')); });
 
 /* ---------- interação ---------- */
 const point = e => { const r = stage.getBoundingClientRect(); return { x: (e.clientX - r.left - view.x) / view.z, y: (e.clientY - r.top - view.y) / view.z }; };
@@ -601,6 +608,7 @@ stage.onpointerup = stage.onpointercancel = e => {
   }
   if (d.it && !d.moved) history.pop();
   if (d.link && !d.moved && e.type === 'pointerup') window.open(d.link, '_blank', 'noopener');
+  if (d.pen || d.moved || d.edit) board.mine = true;
   render(); save();
   if (d.edit) edit(d.edit);
 };
@@ -610,9 +618,9 @@ stage.ondblclick = e => {
 };
 function edit(it) {
   const t = document.createElement('textarea'), r = stage.getBoundingClientRect();
-  t.className = 'edit'; t.value = it.text || '';
+  t.className = 'edit'; t.value = show(it.text);
   t.style.cssText = `left:${r.left + view.x + it.x * view.z}px;top:${r.top + view.y + it.y * view.z}px;width:${it.w}px;height:${Math.max(it.h, 140)}px;transform:scale(${Math.max(view.z, 0.7)})`;
-  t.onblur = () => { if (it.text !== t.value) it.edited = true; it.text = t.value; t.remove(); render(); save(); };
+  t.onblur = () => { if (show(it.text) !== t.value) { it.edited = board.mine = true; it.text = t.value; } t.remove(); render(); save(); };
   // Enter conclui e Shift+Enter pula linha; isComposing: o Enter que só confirma um acento ou ideograma
   t.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey && !e.isComposing)) { e.preventDefault(); t.blur(); } };
   document.body.append(t); t.focus();
@@ -631,7 +639,7 @@ onkeydown = e => {
   if (e.ctrlKey || e.metaKey) return;
   const pick = { v: 'move', p: 'pen', n: 'note' }[e.key.toLowerCase()];
   if (pick) { tool = pick; render(); }
-  if ((e.key === 'Delete' || e.key === 'Backspace') && selected) { snapshot(); board.items = board.items.filter(i => i.id !== selected); selected = null; render(); save(); }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selected) { snapshot(); board.items = board.items.filter(i => i.id !== selected); board.mine = true; selected = null; render(); save(); }
 };
 async function addFiles(files, at) {
   const imgs = [...files].filter(f => f.type.startsWith('image/'));
@@ -641,8 +649,8 @@ async function addFiles(files, at) {
   for (const [n, f] of imgs.entries()) {
     try { await addImage(f, f.name, '', { x: at.x + n * 464, y: at.y }); } catch (e) { console.error(e); bad++; }
   }
-  if (bad === imgs.length) history.pop();
-  if (bad) toast(bad > 1 ? `${bad} imagens não abriram.` : '1 imagem não abriu.');
+  if (bad === imgs.length) history.pop(); else board.mine = true;
+  if (bad) toast(bad > 1 ? t('{0} imagens não abriram.', bad) : t('1 imagem não abriu.'));
   render(); save();
 }
 ondragover = e => e.preventDefault();
@@ -657,8 +665,27 @@ $('#tidy').onclick = () => {
   if (!board) return;
   snapshot();
   board.items = board.items.filter(i => i.type !== 'note' && i.type !== 'stroke');
+  board.mine = false;
   selected = null; tidy(); fit(); render(); save();
-  toast('Quadro resetado. Desfazer traz as anotações de volta.');
+  toast(t('Quadro resetado. Desfazer traz as anotações de volta.'));
 };
+/* ---------- idioma ---------- */
+function translatePage() {
+  document.documentElement.lang = I18N.lang;
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); });
+  document.querySelectorAll('[data-t-title]').forEach(e => { e.title = t(e.dataset.tTitle); });
+  document.querySelectorAll('[data-t-label]').forEach(e => e.setAttribute('aria-label', t(e.dataset.tLabel)));
+  document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === I18N.lang));
+}
+I18N.onChange(() => {
+  document.activeElement?.blur();
+  translatePage();
+  if (!board || importing) return;
+  // o tamanho dos textos muda: sem mudanças da pessoa, o quadro é arrumado de novo; com elas, nada sai do lugar
+  if (!board.mine) { tidy(); fit(); save(); }
+  render();
+});
+document.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { b.blur(); I18N.set(b.dataset.lang); }; });
+translatePage();
 onhashchange = () => openBoard(decodeURIComponent(location.hash.slice(1)));
 openBoard(decodeURIComponent(location.hash.slice(1)));

@@ -1,5 +1,6 @@
 // Lê os links do Google Drive citados no pedido: arquivos, pastas e documentos. Tudo vai para uma parte só do quadro.
 const Drive = (() => {
+  const { t, L } = I18N;
   const SITE = 'https://drive.google.com';
   const PICTURE = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
   const NEVER = /\.(zip|rar|7z|tar|gz|exe|msi|apk|dmg|iso|mp3|wav|ogg|flac|abr|brush|brushset|sut|ttf|otf)$/i;   // sem prévia possível
@@ -35,12 +36,12 @@ const Drive = (() => {
     const label = folder ? `${folder} / ${name}` : name;
     const original = PICTURE.test(name), typed = /\.[a-z0-9]{2,10}$/i.test(name);
     const page = `${SITE}/file/d/${id}/view${extra.replace('&', '?')}`;
-    if (NEVER.test(name)) return out.problems.push({ name: label, why: 'este tipo de arquivo não tem como aparecer no quadro', url: page });
-    if (out.images.length >= LIMIT) return out.problems.push({ name: label, why: `a pasta passa de ${LIMIT} imagens e o quadro traz só as primeiras`, url: page });
+    if (NEVER.test(name)) return out.problems.push({ name: label, why: L('este tipo de arquivo não tem como aparecer no quadro'), url: page });
+    if (out.images.length >= LIMIT) return out.problems.push({ name: label, why: L('a pasta passa de {0} imagens e o quadro traz só as primeiras', LIMIT), url: page });
     out.images.push({
       page,
       name: 'drive ' + id,
-      caption: short(label) + (original || !typed ? '' : ' (prévia)'),
+      caption: short(label) + (original || !typed ? '' : L(' (prévia)')),
       url: original ? `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t${extra}` : `${SITE}/thumbnail?id=${id}&sz=w4000${extra}`,
     });
   }
@@ -53,15 +54,15 @@ const Drive = (() => {
     const title = doc.title.trim(), path = parent ? `${parent} / ${title}` : title;
     for (const e of entries) {
       const href = e.querySelector('a[href]')?.getAttribute('href');
-      const name = e.querySelector('.flip-entry-title')?.textContent.trim() || 'sem nome';
+      const name = e.querySelector('.flip-entry-title')?.textContent.trim() || t('sem nome');
       if (!href) continue;
       const item = parse(new URL(href, SITE).href);
       if (!item) continue;
       if (item.kind === 'file') file(out, item.id, name, item.extra, path);
       else if (item.kind === 'folder' && depth < 2) {
         try { await folder(out, item.id, item.extra, path, depth + 1); }
-        catch (err) { console.error('Drive:', name, err); out.problems.push({ name: `Pasta ${path} / ${name}`, why: 'a pasta não abriu', url: new URL(href, SITE).href }); }
-      } else out.problems.push({ name: `${path} / ${name}`, why: item.kind === 'folder' ? 'pasta funda demais; o quadro desce até dois níveis' : 'documento dentro de pasta não é lido', url: new URL(href, SITE).href });
+        catch (err) { console.error('Drive:', name, err); out.problems.push({ name: L('Pasta {0}', `${path} / ${name}`), why: L('a pasta não abriu'), url: new URL(href, SITE).href }); }
+      } else out.problems.push({ name: `${path} / ${name}`, why: L(item.kind === 'folder' ? 'pasta funda demais; o quadro desce até dois níveis' : 'documento dentro de pasta não é lido'), url: new URL(href, SITE).href });
     }
   }
 
@@ -73,7 +74,7 @@ const Drive = (() => {
       const base = `https://docs.google.com/document/d/${item.id}`;
       const r = (await get(`${base}/export?format=txt${item.extra}`)).replace(/^﻿/, '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
       if (/^<!DOCTYPE html/i.test(r)) throw new Error('documento fechado');
-      return out.texts.push({ title: 'Documento do Google', text: r || base });
+      return out.texts.push({ title: L('Documento do Google'), text: r || base });
     }
     const doc = await html(`${SITE}/file/d/${item.id}/view?usp=sharing${item.extra}`);
     const name = (doc.querySelector('meta[property="og:title"]')?.content || doc.title.replace(/\s*-\s*Google Drive\s*$/, '')).trim();
@@ -90,7 +91,7 @@ const Drive = (() => {
       catch (e) {
         console.error('Drive não abriu:', link, e);
         closed++;
-        out.problems.push({ name: 'Link do Drive que não abriu', url: link, why: 'ele precisa estar como "Qualquer pessoa com o link" ou compartilhado com a conta em que você está logada. Peça acesso ao cliente e puxe o pedido de novo.' });
+        out.problems.push({ name: L('Link do Drive que não abriu'), url: link, why: L('ele precisa estar como "Qualquer pessoa com o link" ou compartilhado com a conta em que você está logada. Peça acesso ao cliente e puxe o pedido de novo.') });
       }
       step((n + 1) / links.length);
     }

@@ -15,6 +15,10 @@ button:disabled { opacity: .45; cursor: default; transform: none; }
 .out { display: flex; align-items: center; gap: 6px; margin-left: 12px; }
 .out b { margin-right: 4px; font-weight: 600; }
 option { background: var(--surface); }
+#langs { display: flex; gap: 2px; margin-left: 12px; padding: 3px; border: 1px solid var(--line); border-radius: 11px; }
+#langs button { height: 36px; padding: 0 10px; background: none; font-size: 13px; font-weight: 600; }
+#langs button:hover { background: var(--hover); }
+#langs button[aria-pressed=true] { background: var(--ink); color: var(--on-lime); }
 #stage { position: fixed; inset: 64px 0 0; width: 100%; height: calc(100% - 64px); touch-action: none; user-select: none; }
 #stage.pen, #stage.note { cursor: crosshair; }
 #stage.move g[data-id] { cursor: move; }
@@ -38,4 +42,5 @@ option { background: var(--surface); }
 #toast.on { opacity: 1; }
 textarea.edit { position: fixed; z-index: 1; padding: 16px 20px; border: 2px solid var(--focus); border-radius: 4px; background: #fff; color: #1c1c26; resize: none; transform-origin: 0 0; font: 28px/1.45 "Segoe UI", sans-serif; }
 @media (max-width: 820px) { #dock > button { font-size: 0; gap: 0; } }
+@media (max-width: 720px) { header { gap: 2px; padding: 0 8px; } #brand { font-size: 0; } .out { margin-left: 4px; gap: 3px; } .out b { margin: 0 1px 0 0; font-size: 11px; } header button { padding: 0 6px; font-size: 13px; } #langs { gap: 0; margin-left: 4px; padding: 2px; } #langs button { padding: 0 6px; font-size: 12px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

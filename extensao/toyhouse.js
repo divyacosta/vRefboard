@@ -1,5 +1,6 @@
 // Lê a ficha de um personagem do Toyhouse ligada no pedido: perfil, galeria com créditos, ligações e posse.
 const Toyhouse = (() => {
+  const { L } = I18N;
   const SITE = 'https://toyhou.se';
   const BLOCK = /^(ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|DD|DIV|DL|DT|FIGURE|FOOTER|H[1-6]|HEADER|HR|LI|OL|P|PRE|SECTION|TABLE|TR|UL)$/;
   const SKIP = /^(SCRIPT|STYLE|NOSCRIPT|BUTTON|FORM|INPUT|SELECT|TEXTAREA|SVG|IFRAME)$/i;
@@ -70,7 +71,7 @@ const Toyhouse = (() => {
       tabs.forEach(a => (a.closest('.nav') || a).remove());
       pane.remove();
     }
-    return { sections: [...sections(content, 'Perfil'), ...extra], images, links, marks };
+    return { sections: [...sections(content, L('Perfil')), ...extra], images, links, marks };
   }
 
   async function gallery(base) {
@@ -103,7 +104,7 @@ const Toyhouse = (() => {
       return empty.test(text) ? '' : text;
     } catch (e) {
       console.error('Toyhouse:', name, e);
-      problems.push({ name: 'Aba "' + name + '" da ficha', why: 'o site não deixou ler', url: `${SITE}${base}/${name}` });
+      problems.push({ name: L('Aba "{0}" da ficha', name), why: L('o site não deixou ler'), url: `${SITE}${base}/${name}` });
       return '';
     }
   }
@@ -138,28 +139,28 @@ const Toyhouse = (() => {
     // crédito que é um endereço vira só o nome na legenda; o endereço inteiro fica nos créditos
     const short = a => a.replace(/https?:\/\/(?:www\.)?([^\/\s,]+)\/(?:[^\s,]*\/)?~?([^\/\s,?]+)\/?/g, '$2 ($1)');
     pics.forEach((p, i) => add(p.url, `${i + 1}${p.artist ? ' · ' + short(p.artist) : ''}`));
-    about.images.forEach(u => add(u, 'Perfil'));
+    about.images.forEach(u => add(u, L('Perfil')));
 
-    const credits = pics.map((p, i) => [`${i + 1}. ${p.artist || 'sem crédito'}`, p.date, p.others.length && 'com ' + p.others.join(', '), p.notes].filter(Boolean).join(' · '));
-    if (total > pics.length) problems.push({ name: `${total - pics.length} de ${total} imagens da galeria de ${name}`, why: 'não aparecem para a conta em que você está (imagem escondida ou restrita)', url: `${SITE}${base}/gallery` });
+    const credits = pics.map((p, i) => [`${i + 1}. ${p.artist || L('sem crédito')}`, p.date, p.others.length && L('com {0}', p.others.join(', ')), p.notes].filter(Boolean).join(' · '));
+    if (total > pics.length) problems.push({ name: L('{0} de {1} imagens da galeria de {2}', total - pics.length, total, name), why: L('não aparecem para a conta em que você está (imagem escondida ou restrita)'), url: `${SITE}${base}/gallery` });
     // imagem do perfil guardada em outro site: não é lida, mas o endereço fica à mão
     [...new Set(about.images)].filter(u => !/^https?:\/\/([\w-]+\.)?toyhou\.se\//i.test(u)).forEach(u =>
-      problems.push({ name: 'Imagem do perfil guardada fora do Toyhouse', why: 'o vRefboard não lê esse site', url: u }));
+      problems.push({ name: L('Imagem do perfil guardada fora do Toyhouse'), why: L('o vRefboard não lê esse site'), url: u }));
     const block = (title, text) => ({ title, text });
     return {
       id, name, owner, url: SITE + base, problems,
       icon: doc.querySelector('.profile-name-icon')?.getAttribute('src') || '',
       images,
       blocks: [
-        block('Ficha no Toyhouse', facts.join('\n')),
+        block(L('Ficha no Toyhouse'), facts.join('\n')),
         ...about.sections,
-        block('Marcadores do perfil', [...new Set(about.marks)].join('\n')),
-        block('Links do perfil', [...new Set(about.links)].join('\n')),
-        block('Personagens ligados', links),
-        block('Histórias', stories),
-        block('Mundos', worlds),
-        block('Posse e termos', ownership),
-        block('Créditos da galeria', credits.join('\n')),
+        block(L('Marcadores do perfil'), [...new Set(about.marks)].join('\n')),
+        block(L('Links do perfil'), [...new Set(about.links)].join('\n')),
+        block(L('Personagens ligados'), links),
+        block(L('Histórias'), stories),
+        block(L('Mundos'), worlds),
+        block(L('Posse e termos'), ownership),
+        block(L('Créditos da galeria'), credits.join('\n')),
       ].filter(b => b.text),
     };
   }
