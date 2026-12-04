@@ -47,6 +47,12 @@ No quadro você pode mover as peças, desenhar, escrever notas e arrastar outras
 
 Cada vez que você clica no botão do VGen, o pedido abre limpo, sem as anotações de antes: salve ou copie antes de puxar de novo. O ícone da extensão, na barra do navegador, reabre o último quadro como você deixou. Para rever outro, abra o pedido no VGen e clique no botão de novo.
 
+## Português e inglês
+
+Os botões **PT** e **EN**, no topo do quadro, escolhem entre português (Brasil) e inglês (EUA). Sem escolha, vale o idioma do navegador. A troca vale para o quadro, os avisos e o botão do VGen; o que o cliente escreveu não é traduzido. Se você já moveu peças ou anotou, nada sai do lugar na troca: use **Resetar** (ou puxe o pedido de novo) se os textos ficarem apertados.
+
+**In English:** vRefboard opens a VGen commission request in a board you can annotate and export. Use the **PT / EN** buttons at the top of the board to switch the language. Each zip includes installation steps in English (`How to install.txt`).
+
 ## Fichas do Toyhouse
 
 Se o pedido citar um personagem do [Toyhouse](https://toyhou.se), o quadro ganha uma parte com a ficha dele: ícone e dono, todas as imagens da galeria com o crédito de cada uma, os textos do perfil, relacionamentos, personagens ligados, posse e termos. Só o Toyhouse é lido; outros sites ficam como link.
