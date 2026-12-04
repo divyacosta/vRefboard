@@ -1,9 +1,10 @@
 <!DOCTYPE html><meta charset="utf-8"><title>Botão</title><link rel="stylesheet" href="/extensao/botao.css">
 <style>body{margin:0;height:100vh;background:#121118;font:15px "Segoe UI"}main{position:fixed;inset:5% 13% 5% 13%;border-radius:20px;background:#21212e}main i{display:block;height:50px;margin:22px 60px 0 40%;border-radius:12px;background:#383843}</style>
 <main><i></i><i></i><i></i><i></i><i></i><i></i><i></i></main>
+<script src="/extensao/i18n.js"></script>
 <script src="/extensao/botao.js"></script>
 <script>
-const botao = vrbBotao('Abrir no vRefboard', async () => {
+const botao = vrbBotao(I18N.t('Abrir no vRefboard'), async () => {
   botao.busy();
   for (const v of [.1, .2, .35, .6, .8, .99]) { await new Promise(r => setTimeout(r, 600)); botao.progress(v); }
   await botao.progress(1); botao.done(); setTimeout(botao.reset, 450);
