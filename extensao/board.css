@@ -3,12 +3,12 @@
 body { margin: 0; height: 100vh; overflow: hidden; background: var(--ground); color: var(--ink); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
 [hidden] { display: none !important; }
 header { position: fixed; inset: 0 0 auto; z-index: 2; display: flex; align-items: center; gap: 8px; height: 64px; padding: 0 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
-button, select { height: 44px; padding: 0 16px; border: 0; border-radius: var(--r); background: var(--hover); color: inherit; font: inherit; white-space: nowrap; cursor: pointer; transition: background-color .12s, transform .12s; }
-button:hover, select:hover { background: #4a4a57; }
+button { height: 44px; padding: 0 16px; border: 0; border-radius: var(--r); background: var(--hover); color: inherit; font: inherit; white-space: nowrap; cursor: pointer; transition: background-color .12s, transform .12s; }
+button:hover { background: #4a4a57; }
 button:active { transform: scale(.97); }
 button:disabled { opacity: .45; cursor: default; transform: none; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-#boards { margin: 0 auto 0 -12px; max-width: 36vw; min-width: 0; padding: 0 12px; background: none; font-weight: 600; text-overflow: ellipsis; }
+#brand { display: flex; align-items: center; gap: 10px; margin-right: auto; font-weight: 700; white-space: nowrap; }
 #boards:hover { background: var(--hover); }
 .main { background: var(--focus); color: var(--on-lime); font-weight: 600; }
 .main:hover { background: #a3eb1c; }

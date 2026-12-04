@@ -103,6 +103,26 @@
     });
   }
 
+  // Ficha de personagem anexada como referência: as imagens só aparecem com a ficha aberta. Abre, anota e fecha com Esc.
+  const REF = /^https:\/\/storage\.vgen\.co\/uploads\/characters\/.+\/references\//;
+  async function readProfile(f) {
+    const modals = () => [...document.querySelectorAll('.ReactModal__Overlay')];
+    const before = new Set(modals()), found = new Map();
+    let modal;
+    f.el.click();
+    // espera a primeira imagem por até 10 s; depois, 1 s sem aparecer outra
+    for (let i = 0; i < 40; i++) {
+      await wait(250);
+      modal = modal || modals().find(m => !before.has(m));
+      const n = found.size;
+      modal?.querySelectorAll('img').forEach(x => { if (REF.test(x.src)) found.set(x.src.split('?')[0], x.src); });
+      if (found.size > n) i = 36;
+    }
+    modal?.querySelector('.ReactModal__Content')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true }));
+    for (let i = 0; i < 20 && modal?.isConnected; i++) await wait(100);
+    return [...found.values()].map((url, n) => ({ name: `${f.title} (ficha ${n + 1})`, caption: f.title, url }));
+  }
+
   // Acompanha o quadro, que baixa as imagens em uma aba de fundo. Devolve quantas faltaram e como mandar a aba aparecer ou fechar.
   const sendToBoard = (order, step) => new Promise((ok, no) => {
     const late = setTimeout(() => { chrome.runtime.onConnect.removeListener(link); no(oops('O quadro não abriu, tente de novo')); }, 20000);
@@ -131,8 +151,17 @@
       const order = readOrder();
       if (!order) throw oops('Abra um pedido primeiro');
       const files = order.questions.flatMap(q => q.files);
-      order.images = await readImages(files, v => botao.progress(v * .2));
-      order.otherFiles = files.filter(f => !IMG.test(f.file)).map(f => f.title === f.file ? f.file : f.title + ' (' + f.file + ')');
+      const profiles = files.filter(f => f.file === 'Character profile'), pics = files.filter(f => IMG.test(f.file)).length;
+      const parts = pics + profiles.length, read = n => botao.progress(n / parts * .2), empty = [];
+      order.images = await readImages(files, v => read(v * pics));
+      for (const [n, f] of profiles.entries()) {
+        const found = await readProfile(f);
+        // ficha sem imagem conta como imagem que faltou, e o nome dela fica na lista de outros arquivos
+        if (!found.length) empty.push(f);
+        order.images.push(...(found.length ? found : [{ name: f.title, caption: f.title, url: '' }]));
+        read(pics + n + 1);
+      }
+      order.otherFiles = files.filter(f => !IMG.test(f.file) && (!profiles.includes(f) || empty.includes(f))).map(f => f.title === f.file ? f.file : f.title + ' (' + f.file + ')');
       order.questions = order.questions.filter(q => !q.files.length).map(({ files, ...q }) => q);
       const { tell, missing } = await sendToBoard(order, v => botao.progress(.2 + v * .79));
       if (missing && !tried.has(order.id)) {

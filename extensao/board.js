@@ -273,18 +273,6 @@ async function roundPhoto(blob) {
   x.drawImage(bmp, (bmp.width - n) / 2, (bmp.height - n) / 2, n, n, 0, 0, 320, 320);
   return c.convertToBlob();
 }
-// Um pedido reaberto traz dados novos sem mexer no que você moveu, anotou ou editou.
-function refreshCards(o) {
-  const had = board.items.filter(i => i.type === 'card');
-  let moved = false;
-  const cards = orderCards(o).map(c => {
-    const k = had.find(h => h.title === c.title);
-    if (!k) { moved = true; return c; }
-    return k.edited ? k : { ...c, id: k.id, x: k.x, y: k.y, w: k.w, minH: k.minH, inset: k.inset };
-  });
-  board.items = [...cards, ...board.items.filter(i => i.type !== 'card')];
-  return moved;
-}
 // Baixa três por vez e avisa o progresso a cada pedaço. Desiste de uma imagem só depois de 30 s sem chegar nada.
 async function fetchAll(files, step) {
   let next = 0, told = 0;
@@ -323,9 +311,11 @@ async function fetchAll(files, step) {
 }
 async function importOrder(o, step = () => {}) {
   const old = await store('boards', 'readonly', s => s.get(o.id));
-  board = old || { id: o.id, title: o.title, items: orderCards(o) };
-  let changed = !old || board.v !== LAYOUT;
-  if (old) { await loadImages(); changed = refreshCards(o) || changed; }
+  // Puxar do VGen sempre abre o pedido limpo, sem notas, desenhos ou mudanças de antes.
+  // Só as imagens do próprio pedido que já estão salvas são aproveitadas, para não baixar de novo.
+  const kept = old?.items.filter(x => x.type === 'image' && (x.avatar || o.images.some(i => i.name === x.name))) || [];
+  board = { id: o.id, title: o.title, items: [...orderCards(o), ...kept] };
+  await loadImages();
   board.v = LAYOUT;
   render();
   toast('Trazendo as imagens de referência…', 60000);
@@ -338,15 +328,12 @@ async function importOrder(o, step = () => {}) {
       if (i.error) throw i.error;
       await addImage(i.avatar ? await roundPhoto(i.blob) : i.blob, i.avatar ? 'Foto de ' + o.client : i.name, i.caption);
       if (i.avatar) board.items.at(-1).avatar = true;
-      changed = true;
     } catch (e) { console.error('Imagem não carregou:', i.name || 'foto do cliente', e); failed++; }
   }
-  if (changed) tidy();
-  // anotações sempre por cima das imagens
-  board.items.sort((a, b) => (a.type === 'note' || a.type === 'stroke') - (b.type === 'note' || b.type === 'stroke'));
+  tidy();
   save();
   await flush(true);
-  toast(failed ? `${failed > 1 ? `${failed} imagens não vieram` : '1 imagem não veio'}. Baixe no VGen e arraste para cá.` : old ? 'Dados atualizados. Suas anotações continuam aqui.' : 'Pedido pronto para anotar.');
+  toast(failed ? `${failed > 1 ? `${failed} imagens não vieram` : '1 imagem não veio'}. Baixe no VGen e arraste para cá.` : 'Pedido pronto para anotar.');
   return failed;
 }
 // O quadro carrega em uma aba de fundo e só aparece quando o botão do VGen chega a 100%.
@@ -378,16 +365,19 @@ async function openBoard(id) {
     const order = id && area ? (await area.get(key))[key] : null;
     selected = null; history = [];
     if (order) {
-      importing = $('#boards').disabled = true;
+      importing = true;
       if (order.from) vgen = followOrder(order.from);
       await area.remove(key);
       missing = await importOrder(order, vgen?.step);
-    } else { board = (id && await store('boards', 'readonly', s => s.get(id))) || null; if (board) await loadImages(); }
+    } else {
+      // pelo ícone da extensão não vem pedido: volta o último quadro aberto
+      const last = id || localStorage.getItem('ultimo');
+      board = (last && await store('boards', 'readonly', s => s.get(last))) || null;
+      if (board) await loadImages();
+    }
     // quadro salvo antes desta organização
     if (board && board.v !== LAYOUT) { tidy(); board.v = LAYOUT; save(); await flush(); }
-    const all = await store('boards', 'readonly', s => s.getAll());
-    $('#boards').replaceChildren(new Option(all.length ? 'Escolha um pedido' : 'Nenhum pedido ainda', ''), ...all.map(b => new Option(b.title, b.id)));
-    $('#boards').value = board?.id || '';
+    if (board) localStorage.setItem('ultimo', board.id);
     document.title = board?.title || 'vRefboard';
     fit(); render();
     vgen?.end(missing);
@@ -396,7 +386,7 @@ async function openBoard(id) {
     toast('Não deu para abrir este pedido. Tente de novo pelo VGen.', 15000);
     vgen?.fail();
   }
-  importing = $('#boards').disabled = false;
+  importing = false;
 }
 
 /* ---------- exportação ---------- */
@@ -523,7 +513,8 @@ function edit(it) {
   t.className = 'edit'; t.value = it.text || '';
   t.style.cssText = `left:${r.left + view.x + it.x * view.z}px;top:${r.top + view.y + it.y * view.z}px;width:${it.w}px;height:${Math.max(it.h, 140)}px;transform:scale(${Math.max(view.z, 0.7)})`;
   t.onblur = () => { if (it.text !== t.value) it.edited = true; it.text = t.value; t.remove(); render(); save(); };
-  t.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') t.blur(); };
+  // Enter conclui e Shift+Enter pula linha; isComposing: o Enter que só confirma um acento ou ideograma
+  t.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey && !e.isComposing)) { e.preventDefault(); t.blur(); } };
   document.body.append(t); t.focus();
 }
 stage.addEventListener('wheel', e => {
@@ -561,7 +552,13 @@ document.querySelectorAll('[data-tool]').forEach(b => { b.onclick = () => { tool
 document.querySelectorAll('[data-ink]').forEach(b => { b.style.setProperty('--ink-color', b.dataset.ink); b.onclick = () => { $('#color').value = b.dataset.ink; b.blur(); render(); }; });
 $('#color').oninput = render;
 $('#undo').onclick = undo;
-$('#tidy').onclick = () => { snapshot(); tidy(); fit(); render(); save(); };
-$('#boards').onchange = e => { history = []; location.hash = encodeURIComponent(e.target.value); };
+// Resetar: o pedido volta ao arranjo inicial, sem notas nem desenhos. O Desfazer traz tudo de volta.
+$('#tidy').onclick = () => {
+  if (!board) return;
+  snapshot();
+  board.items = board.items.filter(i => i.type !== 'note' && i.type !== 'stroke');
+  selected = null; tidy(); fit(); render(); save();
+  toast('Quadro resetado. Desfazer traz as anotações de volta.');
+};
 onhashchange = () => openBoard(decodeURIComponent(location.hash.slice(1)));
 openBoard(decodeURIComponent(location.hash.slice(1)));
