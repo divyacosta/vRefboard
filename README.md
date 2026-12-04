@@ -47,13 +47,33 @@ No quadro você pode mover as peças, desenhar, escrever notas e arrastar outras
 
 Cada vez que você clica no botão do VGen, o pedido abre limpo, sem as anotações de antes: salve ou copie antes de puxar de novo. O ícone da extensão, na barra do navegador, reabre o último quadro como você deixou. Para rever outro, abra o pedido no VGen e clique no botão de novo.
 
+## Fichas do Toyhouse
+
+Se o pedido citar um personagem do [Toyhouse](https://toyhou.se), o quadro ganha uma parte com a ficha dele: ícone e dono, todas as imagens da galeria com o crédito de cada uma, os textos do perfil, relacionamentos, personagens ligados, posse e termos. Só o Toyhouse é lido; outros sites ficam como link.
+
+Se a ficha não abrir, um aviso no quadro mostra o link: abra no navegador, passe pela verificação ou aviso do site (entre na conta, se a ficha pedir) e puxe o pedido de novo.
+
+## Links do Google Drive
+
+Arquivos, pastas e documentos do Drive citados no pedido entram em uma parte própria do quadro. Imagens vêm no tamanho original; PSD, PDF, vídeo e outros formatos vêm como prévia; documentos vêm como texto; o que não tem prévia vai para o aviso com o link. Uma pasta traz até 60 imagens.
+
+O link precisa estar como "Qualquer pessoa com o link" ou compartilhado com a conta em que você está logada.
+
+## Imgur e Discord
+
+Imagens e álbuns do Imgur e endereços diretos de imagem do Discord citados no pedido ganham a sua parte no quadro. Links do Discord vencem depois de um tempo; conversas e canais não são lidos.
+
+## Quando um arquivo não entra
+
+Um aviso laranja no topo do quadro mostra o nome de cada arquivo que ficou de fora, o motivo e o endereço completo. Clique no endereço, baixe o arquivo e arraste para o quadro.
+
 ## Como atualizar
 
 Baixe o zip novo, substitua os arquivos na mesma pasta e clique em recarregar no vRefboard, na página de extensões. Não remova a extensão nem mude a pasta de lugar: isso apaga os seus quadros.
 
 ## Privacidade
 
-A extensão só lê o pedido que você abriu, quando você clica no botão. Os quadros ficam salvos no seu computador e nada é enviado para outro lugar.
+A extensão só lê o pedido que você abriu, quando você clica no botão, e os links do Toyhouse, Google Drive, Imgur e Discord citados nele (esses sites recebem a visita como se você abrisse o link). Os quadros ficam salvos no seu computador e nada é enviado para outro lugar.
 
 ## Para quem programa
 
