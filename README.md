@@ -1,18 +1,39 @@
 # vRefboard
 
-Extensão do Chrome para artistas do VGen. Com um clique, ela abre o pedido de comissão em um quadro com as imagens de referência e as respostas do cliente, pronto para anotar e exportar.
+Extensão de navegador para artistas do VGen. Funciona no Chrome, Edge, Opera, Brave e Vivaldi, e em teste no Firefox. Com um clique, ela abre o pedido de comissão em um quadro com as imagens de referência e as respostas do cliente, pronto para anotar e exportar.
 
 ![Quadro com as referências e as respostas do cliente](imagens/quadro.png)
 
 ## Como instalar
 
-1. Baixe o [vRefboard.zip](../../releases/latest/download/vRefboard.zip).
-2. Extraia o arquivo: clique nele com o botão direito e escolha **Extrair tudo**. Guarde a pasta em um lugar fixo, porque o Chrome usa os arquivos dela.
-3. No Chrome, abra `chrome://extensions`.
-4. Ligue o **Modo do desenvolvedor**, no canto superior direito.
-5. Clique em **Carregar sem compactação** e escolha a pasta **vRefboard**, a que tem o arquivo `manifest.json` dentro.
+### Chrome, Edge, Opera, Brave e Vivaldi
 
-Se o VGen já estava aberto, recarregue a página.
+1. Baixe o zip do seu navegador:
+
+   | Navegador | Arquivo | Página de extensões |
+   |---|---|---|
+   | Chrome | [vRefboard-chrome.zip](../../releases/latest/download/vRefboard-chrome.zip) | `chrome://extensions` |
+   | Edge | [vRefboard-edge.zip](../../releases/latest/download/vRefboard-edge.zip) | `edge://extensions` |
+   | Opera | [vRefboard-opera.zip](../../releases/latest/download/vRefboard-opera.zip) | `opera://extensions` |
+   | Brave | [vRefboard-brave.zip](../../releases/latest/download/vRefboard-brave.zip) | `brave://extensions` |
+   | Vivaldi | [vRefboard-vivaldi.zip](../../releases/latest/download/vRefboard-vivaldi.zip) | `vivaldi://extensions` |
+
+2. Extraia o arquivo: clique nele com o botão direito e escolha **Extrair tudo**. Guarde a pasta em um lugar fixo, porque o navegador usa os arquivos dela.
+3. Abra a página de extensões do seu navegador, que está na tabela acima.
+4. Ligue o **Modo do desenvolvedor**.
+5. Clique em **Carregar sem compactação** (o nome muda um pouco em cada navegador) e escolha a pasta **vRefboard**, a que tem o arquivo `manifest.json` dentro.
+
+Se o VGen já estava aberto, recarregue a página. É preciso ter a versão 102 do Chrome ou mais nova.
+
+### Firefox
+
+No Firefox a extensão ainda precisa ser carregada de novo cada vez que ele é aberto.
+
+1. Baixe o [vRefboard-firefox.zip](../../releases/latest/download/vRefboard-firefox.zip). Não precisa extrair.
+2. Abra `about:debugging#/runtime/this-firefox`.
+3. Clique em **Carregar extensão temporária** e escolha o zip.
+
+É preciso ter a versão 128 ou mais nova.
 
 ## Como usar
 
@@ -24,11 +45,11 @@ Se o VGen já estava aberto, recarregue a página.
 
 No quadro você pode mover as peças, desenhar, escrever notas e arrastar outras imagens para dentro. Para levar a outro programa, salve ou copie em PNG ou SVG. No SVG, cada elemento fica solto.
 
-Para rever quadros antigos, clique no ícone da extensão na barra do Chrome.
+Para rever quadros antigos, clique no ícone da extensão na barra do navegador.
 
 ## Como atualizar
 
-Baixe o zip novo, substitua os arquivos na mesma pasta e clique em recarregar no vRefboard, em `chrome://extensions`. Não remova a extensão nem mude a pasta de lugar: isso apaga os seus quadros.
+Baixe o zip novo, substitua os arquivos na mesma pasta e clique em recarregar no vRefboard, na página de extensões. Não remova a extensão nem mude a pasta de lugar: isso apaga os seus quadros.
 
 ## Privacidade
 
@@ -36,7 +57,7 @@ A extensão só lê o pedido que você abriu, quando você clica no botão. Os q
 
 ## Para quem programa
 
-Não há build nem dependências: o código está em `extensao/`. Para testar com um pedido de exemplo, rode `node teste/server.js` e abra `http://localhost:4178/teste/index.html`.
+Não há dependências: o código está em `extensao/`, e `node empacotar.js` gera um zip para cada navegador. Para testar com um pedido de exemplo, rode `node teste/server.js` e abra `http://localhost:4178/teste/index.html`.
 
 ---
 
