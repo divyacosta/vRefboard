@@ -1,0 +1,8 @@
+{
+  "description": {
+    "message": "Opens a VGen request in a board to annotate and export as PNG or SVG."
+  },
+  "openBoards": {
+    "message": "Open my boards"
+  }
+}
