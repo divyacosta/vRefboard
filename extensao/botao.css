@@ -1,0 +1,16 @@
+#vrb-luz, #vrb-botao { position: fixed; right: 0; bottom: 0; visibility: hidden; opacity: 0; }
+#vrb-luz { z-index: 2147483646; width: min(760px, 70vw); height: min(620px, 75vh); pointer-events: none; transition: opacity .5s cubic-bezier(.23, 1, .32, 1), visibility 0s .5s; }
+#vrb-luz.vrb-sem-gl { background: radial-gradient(340px 280px at calc(100% - 116px) calc(100% - 52px), #b8ff2ccc, #b8ff2c00); }
+#vrb-botao { z-index: 2147483647; right: 28px; bottom: 28px; min-width: 176px; height: 48px; padding: 0 22px; border: 0; border-radius: 12px; background: #b8ff2c; color: #0c090d; font: 600 16px "Segoe UI", system-ui, sans-serif; white-space: nowrap; cursor: pointer; pointer-events: auto; box-shadow: 0 0 0 2px #0c090d, inset 0 1px 0 #ffffff99; transform: translateY(12px) scale(.96); transition: opacity .2s cubic-bezier(.23, 1, .32, 1), transform .2s cubic-bezier(.23, 1, .32, 1), background-color .15s ease, visibility 0s .2s; }
+#vrb-luz.vrb-on, #vrb-botao.vrb-on { visibility: visible; opacity: 1; transition-delay: 0s; }
+#vrb-botao.vrb-on { transform: none; }
+#vrb-botao span { display: inline-block; position: relative; font-variant-numeric: tabular-nums; }
+#vrb-botao i { position: absolute; inset: 0; background: #b8ff2c; transform-origin: left; opacity: 0; }
+#vrb-botao.vrb-lendo { background: #719f28; overflow: hidden; }
+#vrb-botao.vrb-lendo i { opacity: 1; }
+#vrb-botao:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+#vrb-botao:disabled { cursor: progress; }
+@media (hover: hover) and (pointer: fine) { #vrb-botao.vrb-on:hover:enabled { background: #ccff66; } }
+#vrb-botao.vrb-erro.vrb-on:enabled { background: #ff8a75; }
+#vrb-botao.vrb-on:active:enabled { transform: scale(.97); transition-duration: .12s; }
+@media (prefers-reduced-motion: reduce) { #vrb-botao, #vrb-botao.vrb-on, #vrb-botao.vrb-on:hover:enabled, #vrb-botao.vrb-on:active:enabled { transform: none; } }

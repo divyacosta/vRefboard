@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "vRefboard",
+  "version": "0.8.1",
+  "description": "Abre um pedido do VGen em um quadro para anotar e exportar em PNG ou SVG.",
+  "icons": { "16": "icones/16.png", "32": "icones/32.png", "48": "icones/48.png", "128": "icones/128.png" },
+  "permissions": ["storage", "unlimitedStorage"],
+  "host_permissions": ["https://api.vgen.co/*", "https://storage.vgen.co/*", "https://storage.googleapis.com/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_icon": { "16": "icones/16.png", "32": "icones/32.png", "48": "icones/48.png", "128": "icones/128.png" }, "default_title": "Abrir meus quadros" },
+  "content_scripts": [{ "matches": ["https://vgen.co/*"], "css": ["botao.css"], "js": ["botao.js", "content.js"] }]
+}

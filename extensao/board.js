@@ -1,0 +1,541 @@
+const $ = s => document.querySelector(s);
+const stage = $('#stage'), world = $('#world');
+const FONT = 'Segoe UI, Arial, sans-serif';
+// Cores do VGen
+const BG = '#21212e', PANEL = '#272734', INK = '#ffffff', MUTED = '#a9a9ae', LIME = '#b8ff2c';
+const FULL = 2824, SIDE = 900, GAP = 24, LAYOUT = 3;   // largura da folha, coluna do prazo e versão da organização
+// Aparência de cada cartão, do mais importante (prazo e Extra info) ao rodapé.
+const LOOKS = {
+  big: { x: 0, y: 8, gap: 4, title: { size: 68, weight: 600, fill: INK, lh: 1.2 }, text: { size: 34, fill: MUTED } },
+  due: { x: 52, y: 44, gap: 6, bg: LIME, title: { size: 34, weight: 600, fill: '#0c090d' }, text: { size: 86, weight: 600, fill: '#0c090d', lh: 1.17 } },
+  extra: { x: 52, y: 44, gap: 18, bg: '#383843', title: { size: 34, weight: 600, fill: LIME }, text: { size: 47, fill: INK, lh: 1.48 } },
+  answer: { x: 34, y: 30, gap: 8, bg: PANEL, title: { size: 28, fill: MUTED, lh: 1.33 }, text: { size: 34, fill: INK, lh: 1.44 } },
+  meta: { x: 18, y: 30, gap: 4, title: { size: 24, fill: '#8c8c99', lh: 1.35 }, text: { size: 26, fill: MUTED, lh: 1.42 } },
+};
+const role = c => c.big ? 'big' : c.title === 'Entrega até' ? 'due' : /^extra info/i.test(c.title) ? 'extra' :
+  /^(ID da comissão|Status|Enviado em|Início previsto|Pago em|Contatos do cliente|How will you be using this commission.*)$/i.test(c.title) ? 'meta' : 'answer';
+const uid = () => crypto.randomUUID();
+
+/* ---------- armazenamento local ---------- */
+const db = new Promise((ok, no) => {
+  const r = indexedDB.open('vrefboard', 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore('boards', { keyPath: 'id' }); r.result.createObjectStore('blobs'); };
+  r.onsuccess = () => ok(r.result);
+  r.onerror = () => no(r.error);
+});
+async function store(name, mode, fn) {
+  const t = (await db).transaction(name, mode);
+  const r = fn(t.objectStore(name));
+  return new Promise((ok, no) => { t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(t.error); });
+}
+
+/* ---------- estado ---------- */
+let board = null, tool = 'move', selected = null, view = { x: 40, y: 40, z: 0.6 };
+let history = [], saveTimer;
+const urls = new Map();   // chave da imagem -> object URL
+const snapshot = () => { history.push(JSON.stringify(board.items)); if (history.length > 60) history.shift(); };
+let unsaved = null, importing = false;
+const sync = new BroadcastChannel('vrefboard');   // o mesmo pedido pode estar aberto em outra aba
+async function flush(strict) {
+  clearTimeout(saveTimer);
+  const b = unsaved; unsaved = null;
+  if (!b) return;
+  try { await store('boards', 'readwrite', s => s.put(b)); sync.postMessage(b.id); }
+  catch (e) { if (strict) throw e; console.error(e); toast('Não deu para salvar. Copie suas anotações antes de fechar esta aba.', 15000); }
+}
+function save() {
+  if (unsaved && unsaved !== board) flush();
+  unsaved = board;
+  clearTimeout(saveTimer); saveTimer = setTimeout(flush, 300);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+sync.onmessage = async e => {
+  if (e.data !== board?.id || importing || unsaved || drag || $('.edit')) return;
+  const fresh = await store('boards', 'readonly', s => s.get(e.data));
+  if (!fresh || fresh.id !== board?.id || unsaved || drag) return;
+  board = fresh; selected = null; history = [];
+  await loadImages(); render();
+};
+function toast(msg, ms = 4000) {
+  $('#toast').textContent = msg; $('#toast').classList.add('on');
+  clearTimeout(toast.t); toast.t = setTimeout(() => $('#toast').classList.remove('on'), ms);
+}
+
+/* ---------- desenho (o mesmo desenho serve para tela, PNG e SVG) ---------- */
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  e.append(...kids);
+  return e;
+}
+const ruler = document.createElement('canvas').getContext('2d');
+function wrap(str, width, size, weight) {
+  ruler.font = `${weight} ${size}px ${FONT}`;
+  const fits = s => ruler.measureText(s).width <= width * 0.96;   // folga para outra fonte
+  const out = [];
+  for (const para of String(str).split('\n')) {
+    let line = '';
+    for (let word of para.split(' ')) {
+      if (fits(line ? line + ' ' + word : word)) { line = line ? line + ' ' + word : word; continue; }
+      if (line) out.push(line);
+      while (!fits(word)) { let n = word.length; while (n > 1 && !fits(word.slice(0, n))) n--; out.push(word.slice(0, n)); word = word.slice(n); if (!word) break; }
+      line = word;
+    }
+    out.push(line);
+  }
+  return out;
+}
+function textBlock(str, width, { size, weight = 400, fill, lh = 1.5, y = 0, x = 20 }) {
+  // Opções que o cliente não marcou (○) ficam apagadas.
+  const lines = String(str).split('\n').flatMap(p => wrap(p, width, size, weight).map(l => ({ l, dim: p.startsWith('○') }))), step = Math.round(size * lh);
+  const t = el('text', { 'font-family': FONT, 'font-size': size, 'font-weight': weight, fill });
+  lines.forEach(({ l, dim }, i) => t.append(el('tspan', { x, y: y + size + i * step, ...(dim && { fill: MUTED }) }, l)));
+  return { node: t, height: lines.length * step };
+}
+function draw(it, href) {
+  const g = el('g', { id: (it.caption || it.title || it.name || { note: 'Nota', stroke: 'Anotação' }[it.type]).slice(0, 60), transform: `translate(${it.x} ${it.y})` });
+  if (it.type === 'image') {
+    g.append(el('image', { href, width: it.w, height: it.h }));
+    if (it.caption) g.append(textBlock(it.caption, it.w, { size: 28, weight: 600, fill: '#8c8c99', y: it.h + 8, x: 0 }).node);
+  } else if (it.type === 'stroke') {
+    g.append(el('path', { d: 'M' + it.pts.map(p => p.map(n => n.toFixed(1)).join(' ')).join('L'), fill: 'none', stroke: it.color, 'stroke-width': it.size, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+  } else if (it.type === 'note') {
+    const t = textBlock(it.text || 'Escreva aqui', it.w - 40, { size: 30, fill: '#1c1c26', lh: 1.45, y: 14 });
+    it.h = t.height + 28;
+    g.append(el('rect', { width: it.w, height: it.h, rx: 4, fill: '#ffe98a' }), t.node);
+  } else {
+    const kind = role(it), look = LOOKS[kind], x = look.x + (it.inset || 0), parts = [];
+    let y = look.y;
+    const add = (str, o, gap = 0) => { const t = textBlock(str, it.w - x - look.x, { x, y, ...o }); parts.push(t.node); y += t.height + gap; };
+    if (it.title) add(it.title, look.title, look.gap);
+    const [, day, year] = kind === 'due' && it.text.match(/^(.+) (de \d{4})$/) || [];
+    if (it.text) add(day || it.text, look.text);
+    if (year) add(year, { ...look.text, size: 38, weight: 400 });
+    it.h = Math.max(y + look.y, it.minH || 0);
+    // sem cor de fundo, o retângulo invisível ainda serve para pegar o cartão com o mouse
+    parts.unshift(el('rect', { width: it.w, height: it.h, rx: look.bg ? 24 : 0, fill: look.bg || PANEL, ...(!look.bg && { 'fill-opacity': 0 }) }));
+    if (kind === 'meta') parts.push(el('rect', { width: it.w, height: 2, fill: '#383843' }));
+    g.append(...parts);
+  }
+  return g;
+}
+function nodeFor(it) {
+  const g = draw(it, urls.get(it.blob));
+  g.removeAttribute('id');
+  g.dataset.id = it.id;
+  if (it.type === 'stroke') { const hit = g.firstChild.cloneNode(); hit.setAttribute('stroke', 'transparent'); hit.setAttribute('stroke-width', 20); g.append(hit); }
+  if (it.id === selected) {
+    const b = { x: 0, y: 0, width: it.w, height: it.h };
+    g.append(el('rect', { ...b, fill: 'none', stroke: LIME, 'stroke-width': 2 / view.z, 'pointer-events': 'none' }));
+    if (it.type !== 'stroke') g.append(el('rect', { x: it.w - 7 / view.z, y: it.h - 7 / view.z, width: 14 / view.z, height: 14 / view.z, fill: LIME, 'data-resize': '', style: 'cursor:nwse-resize' }));
+  }
+  return g;
+}
+const applyView = () => world.setAttribute('transform', `translate(${view.x} ${view.y}) scale(${view.z})`);
+function render() {
+  applyView();
+  world.replaceChildren(...(board ? board.items.map(nodeFor) : []));
+  $('#empty').hidden = !!board;
+  for (const id of ['undo', 'tidy', 'png-save', 'png-copy', 'svg-save', 'svg-copy']) $('#' + id).disabled = !board;
+  document.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === tool));
+  document.querySelectorAll('[data-ink]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ink === $('#color').value));
+  document.body.classList.toggle('penning', tool === 'pen');
+  $('#dock').hidden = !board;
+  stage.setAttribute('class', tool);
+}
+function bounds() {
+  const b = board.items, pad = 80, foot = i => i.y + i.h + (i.caption ? 54 : 0);
+  const x = Math.min(...b.map(i => i.x)) - pad, y = Math.min(...b.map(i => i.y)) - pad;
+  return { x, y, w: Math.max(...b.map(i => i.x + i.w)) + pad - x, h: Math.max(...b.map(foot)) + pad - y };
+}
+function fit() {
+  if (!board?.items.length) return;
+  const b = bounds(), r = stage.getBoundingClientRect();
+  const room = r.height - 84;   // espaço da barra de ferramentas
+  view.z = Math.min(r.width / b.w, room / b.h, 1);
+  view.x = (r.width - b.w * view.z) / 2 - b.x * view.z;
+  view.y = (room - b.h * view.z) / 2 - b.y * view.z;
+}
+
+/* ---------- organização ---------- */
+// Notas e desenhos em cima de uma imagem acompanham a imagem.
+const attached = img => board.items.filter(i => (i.type === 'note' || i.type === 'stroke') &&
+  i.x + i.w / 2 > img.x && i.x + i.w / 2 < img.x + img.w && i.y + i.h / 2 > img.y && i.y + i.h / 2 < img.y + img.h);
+function place(img, x, y, w, pinned = attached(img)) {
+  const f = w / img.w;
+  for (const a of pinned) {
+    a.x = x + (a.x - img.x) * f; a.y = y + (a.y - img.y) * f;
+    if (a.type === 'stroke') { a.pts = a.pts.map(p => [p[0] * f, p[1] * f]); a.w *= f; a.h *= f; a.size *= f; }
+  }
+  Object.assign(img, { x, y, w, h: img.h * f });
+}
+// Fileiras justificadas: escolhe as quebras que deixam as alturas mais parecidas.
+function rows(imgs, width, target) {
+  const ratio = i => i.w / i.h, best = [{ cost: 0, from: 0 }];
+  for (let end = 1; end <= imgs.length; end++) {
+    best[end] = { cost: Infinity };
+    for (let from = 0, sum; from < end; from++) {
+      sum = imgs.slice(from, end).reduce((t, i) => t + ratio(i), 0);
+      const h = (width - GAP * (end - from - 1)) / sum, cost = best[from].cost + Math.log(h / target) ** 2;
+      if (cost < best[end].cost) best[end] = { cost, from, h };
+    }
+  }
+  const out = [];
+  for (let end = imgs.length; end > 0; end = best[end].from) out.unshift({ imgs: imgs.slice(best[end].from, end), h: Math.min(best[end].h, 1100) });
+  return out;
+}
+const rowGap = row => row.imgs.some(i => i.caption) ? 78 : GAP;
+const tall = list => list.reduce((t, r) => t + r.h + rowGap(r), 0) - (list.length ? rowGap(list.at(-1)) : 0);
+// Cartões lado a lado, com a mesma altura. Devolve onde a fileira termina.
+function lineUp(cards, top, gap, weight = () => 1) {
+  const total = cards.reduce((t, c) => t + weight(c), 0), room = FULL - gap * (cards.length - 1);
+  let x = 0;
+  for (const c of cards) { Object.assign(c, { x, y: top, w: room * weight(c) / total, minH: 0 }); draw(c); x += c.w + gap; }
+  const h = Math.max(...cards.map(c => c.h));
+  for (const c of cards) { c.minH = h; draw(c); }
+  return top + h;
+}
+function tidy() {
+  const cards = board.items.filter(i => i.type === 'card'), imgs = board.items.filter(i => i.type === 'image' && !i.avatar);
+  const avatar = board.items.find(i => i.avatar), only = (...kinds) => kinds.flatMap(k => cards.filter(c => role(c) === k));
+  const pins = new Map(imgs.map(i => [i, attached(i)]));
+  let top = 0;
+  for (const c of only('big')) {
+    Object.assign(c, { x: 0, y: top, w: FULL, inset: avatar ? 172 : 0, minH: avatar ? 136 : 0 });
+    draw(c);
+    if (avatar) Object.assign(avatar, { x: 0, y: top + (c.h - 136) / 2, w: 136, h: 136 });
+    top += c.h + 36;
+  }
+  // prazo e Extra info à esquerda, referências à direita
+  const lead = only('due', 'extra'), left = lead.length ? SIDE + GAP : 0;
+  let y = top;
+  for (const c of lead) { Object.assign(c, { x: 0, y, w: imgs.length ? SIDE : FULL, minH: 0 }); draw(c); y += c.h + GAP; }
+  let end = lead.length ? y - GAP : top;
+  if (imgs.length) {
+    // tamanho das imagens que mais combina com a altura da coluna da esquerda
+    const goal = Math.log(Math.max(end - top, 900)), off = list => Math.abs(Math.log(tall(list)) - goal);
+    const list = [550, 650, 750, 850, 950, 1050].map(t => rows(imgs, FULL - left, t)).reduce((a, b) => off(b) < off(a) ? b : a);
+    const foot = top + tall(list), last = lead.at(-1);
+    if (last && role(last) === 'extra' && foot > end) { last.minH = foot - last.y; draw(last); }
+    let rowY = top;
+    for (const row of list) {
+      let x = left;
+      for (const i of row.imgs) { place(i, x, rowY, row.h * i.w / i.h, pins.get(i)); x += i.w + GAP; }
+      rowY += row.h + rowGap(row);
+    }
+    end = Math.max(end, rowY - GAP);
+  }
+  top = end + 36;
+  const answers = only('answer'), per = answers.length > 5 ? Math.ceil(answers.length / Math.ceil(answers.length / 5)) : 5;
+  for (let n = 0; n < answers.length; n += per) top = lineUp(answers.slice(n, n + per), top, GAP) + GAP;
+  const meta = only('meta'), longest = c => Math.max(c.title.length / 2, ...c.text.split('\n').map(t => t.length));
+  if (meta.length) lineUp(meta, top + 12, 0, c => Math.min(28, Math.max(14, longest(c))));
+}
+
+/* ---------- importação ---------- */
+async function addImage(blob, name, caption = '', at) {
+  const bmp = await createImageBitmap(blob), key = uid();
+  await store('blobs', 'readwrite', s => s.put(blob, key));
+  urls.set(key, URL.createObjectURL(blob));
+  const w = 440;
+  board.items.push({ id: uid(), type: 'image', blob: key, name, caption, x: at?.x ?? 480, y: at?.y ?? 0, w, h: w * bmp.height / bmp.width });
+}
+function ptDate(s) {
+  const [, date, h, m, half] = s.match(/^(.+?)(?: at (\d+):(\d+)(am|pm))?$/i), day = date.includes(','), d = new Date(day ? date : '1 ' + date);
+  if (isNaN(d)) return s;
+  const out = d.toLocaleDateString('pt-BR', { day: day ? 'numeric' : undefined, month: 'long', year: 'numeric' });
+  return h ? `${out}, ${String(h % 12 + (/pm/i.test(half) ? 12 : 0)).padStart(2, '0')}:${m}` : out;
+}
+function orderCards(o) {
+  const card = (title, text, look = {}) => ({ id: uid(), type: 'card', title, text, ...look, x: 0, y: 0, w: SIDE, h: 0 });
+  const fact = (title, text) => text && card(title, text);
+  const option = p => (p.checked ? '✓ ' : '○ ') + [p.name, p.text].filter(Boolean).join(': ') + (p.price ? ` (${p.price})` : '');
+  return [
+    card(o.title, [o.client, o.handle, o.rating].filter(Boolean).join(' · '), { big: true }),
+    fact('ID da comissão', o.id),
+    fact('Status', o.status),
+    fact('Enviado em', o.submitted && ptDate(o.submitted)),
+    fact('Início previsto', o.start && ptDate(o.start)),
+    fact('Entrega até', o.due && ptDate(o.due)),
+    fact('Pago em', (o.paid || []).map(ptDate).join('\n')),
+    o.contacts?.length && card('Contatos do cliente', o.contacts.join('\n')),
+    ...o.questions.map(q => card(q.question, q.options.filter(p => p.checked || p.name !== 'Outro').map(option).join('\n') || q.answer || 'Sem resposta')),
+    o.scope && card('Combinado na proposta', o.scope),
+    o.otherFiles?.length && card('Outros arquivos e links', o.otherFiles.join('\n')),
+  ].filter(Boolean);
+}
+async function roundPhoto(blob) {
+  const bmp = await createImageBitmap(blob), n = Math.min(bmp.width, bmp.height), c = document.createElement('canvas');
+  c.width = c.height = 320;
+  const x = c.getContext('2d');
+  x.arc(160, 160, 160, 0, 7); x.clip();
+  x.drawImage(bmp, (bmp.width - n) / 2, (bmp.height - n) / 2, n, n, 0, 0, 320, 320);
+  return new Promise(ok => c.toBlob(ok, 'image/png'));
+}
+// Um pedido reaberto traz dados novos sem mexer no que você moveu, anotou ou editou.
+function refreshCards(o) {
+  const had = board.items.filter(i => i.type === 'card');
+  let moved = false;
+  const cards = orderCards(o).map(c => {
+    const k = had.find(h => h.title === c.title);
+    if (!k) { moved = true; return c; }
+    return k.edited ? k : { ...c, id: k.id, x: k.x, y: k.y, w: k.w, minH: k.minH, inset: k.inset };
+  });
+  board.items = [...cards, ...board.items.filter(i => i.type !== 'card')];
+  return moved;
+}
+async function importOrder(o, step = () => {}) {
+  const old = await store('boards', 'readonly', s => s.get(o.id));
+  board = old || { id: o.id, title: o.title, items: orderCards(o) };
+  let changed = !old || board.v !== LAYOUT;
+  if (old) { await loadImages(); changed = refreshCards(o) || changed; }
+  board.v = LAYOUT;
+  render();
+  toast('Trazendo as imagens de referência…', 60000);
+  const get = async url => {
+    if (!url) throw new Error('sem link');
+    for (let tries = 1; ; tries++) {
+      try {
+        const r = await fetch(url, { credentials: 'include', signal: AbortSignal.timeout(120000) });
+        if (!r.ok) throw new Error(r.status);
+        return await r.blob();
+      } catch (e) { if (tries === 3 || e.name === 'TimeoutError') throw e; await new Promise(ok => setTimeout(ok, 1000)); }
+    }
+  };
+  let failed = 0, ready = 0;
+  const next = () => step(++ready / (o.images.length + 1));
+  if (o.avatar && !board.items.some(i => i.avatar)) {
+    try { await addImage(await roundPhoto(await get(o.avatar)), 'Foto de ' + o.client); board.items.at(-1).avatar = true; changed = true; }
+    catch (e) { console.error('Foto do cliente não carregou:', e); failed++; }
+  }
+  next();
+  for (const i of o.images) {
+    if (board.items.some(x => x.name === i.name)) { next(); continue; }
+    try { await addImage(await get(i.url), i.name, i.caption); changed = true; }
+    catch (e) { console.error('Imagem não carregou:', i.name, e); failed++; }
+    next();
+  }
+  if (changed) tidy();
+  // anotações sempre por cima das imagens
+  board.items.sort((a, b) => (a.type === 'note' || a.type === 'stroke') - (b.type === 'note' || b.type === 'stroke'));
+  save();
+  await flush(true);
+  toast(failed ? `${failed > 1 ? `${failed} imagens não vieram` : '1 imagem não veio'}. Baixe no VGen e arraste para cá.` : old ? 'Dados atualizados. Suas anotações continuam aqui.' : 'Pedido pronto para anotar.');
+  return failed;
+}
+// O quadro carrega em uma aba de fundo e só aparece quando o botão do VGen chega a 100%.
+function followOrder(from) {
+  const port = chrome.tabs.connect(from, { name: 'vrefboard' });
+  const send = m => { try { port.postMessage(m); } catch {} };   // a página do VGen pode ter sido fechada
+  const me = chrome.tabs.getCurrent();
+  const show = async () => chrome.tabs.update((await me).id, { active: true });
+  const closeIfHidden = async () => { await flush(); if (document.hidden) chrome.tabs.remove((await me).id); };
+  let gone = false, ended = false, shown = false;
+  const reveal = async () => { shown = true; await show(); fit(); render(); toast($('#toast').textContent, 6000); };
+  // sem a página do VGen para avisar, o quadro aparece assim que estiver pronto
+  port.onDisconnect.addListener(() => { void chrome.runtime.lastError; gone = true; if (ended && !shown) reveal(); });
+  port.onMessage.addListener(m => { if (m === 'show') reveal(); else { shown = true; closeIfHidden(); } });
+  return {
+    step: v => send({ step: v }),
+    end(missing) { ended = true; gone ? reveal() : send({ missing }); },
+    fail() { send({ error: true }); if (!gone) closeIfHidden(); },
+  };
+}
+async function loadImages() {
+  for (const i of board.items) if (i.blob && !urls.has(i.blob)) urls.set(i.blob, URL.createObjectURL(await store('blobs', 'readonly', s => s.get(i.blob))));
+}
+async function openBoard(id) {
+  let vgen = null, missing = 0;
+  try {
+    await flush();
+    const key = 'pending:' + id, area = globalThis.chrome?.storage?.local;
+    const order = id && area ? (await area.get(key))[key] : null;
+    selected = null; history = [];
+    if (order) {
+      importing = $('#boards').disabled = true;
+      if (order.from) vgen = followOrder(order.from);
+      await area.remove(key);
+      missing = await importOrder(order, vgen?.step);
+    } else { board = (id && await store('boards', 'readonly', s => s.get(id))) || null; if (board) await loadImages(); }
+    // quadro salvo antes desta organização
+    if (board && board.v !== LAYOUT) { tidy(); board.v = LAYOUT; save(); await flush(); }
+    const all = await store('boards', 'readonly', s => s.getAll());
+    $('#boards').replaceChildren(new Option(all.length ? 'Escolha um pedido' : 'Nenhum pedido ainda', ''), ...all.map(b => new Option(b.title, b.id)));
+    $('#boards').value = board?.id || '';
+    document.title = board?.title || 'vRefboard';
+    fit(); render();
+    vgen?.end(missing);
+  } catch (e) {
+    console.error(e);
+    toast('Não deu para abrir este pedido. Tente de novo pelo VGen.', 15000);
+    vgen?.fail();
+  }
+  importing = $('#boards').disabled = false;
+}
+
+/* ---------- exportação ---------- */
+async function dataURL(key, maxSide) {
+  const blob = await store('blobs', 'readonly', s => s.get(key)), bmp = await createImageBitmap(blob);
+  const f = Math.min(1, maxSide / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * f); c.height = Math.round(bmp.height * f);
+  const x = c.getContext('2d'); x.drawImage(bmp, 0, 0, c.width, c.height);
+  let alpha = false;
+  if (blob.type !== 'image/jpeg') { const d = x.getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length && !alpha; i += 4) alpha = d[i] < 250; }
+  return alpha ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.9);
+}
+// loose: sem fundo e sem grupo em volta de elemento sozinho, para mover cada peça à vontade.
+async function toSVG(maxSide, { loose = false } = {}) {
+  const b = bounds();
+  const root = el('svg', { xmlns: 'http://www.w3.org/2000/svg', width: Math.ceil(b.w), height: Math.ceil(b.h), viewBox: `${b.x} ${b.y} ${b.w} ${b.h}` });
+  if (!loose) root.append(el('rect', { id: 'Fundo', x: b.x, y: b.y, width: b.w, height: b.h, fill: BG }));
+  for (const it of board.items) {
+    const g = draw(it, it.blob && await dataURL(it.blob, maxSide)), only = g.firstChild;
+    if (!loose || g.childNodes.length > 1) { root.append(g); continue; }
+    only.setAttribute('id', g.id);
+    only.setAttribute('transform', g.getAttribute('transform'));
+    root.append(only);
+  }
+  if (loose) root.querySelectorAll('text').forEach(t => t.setAttribute('font-family', 'Segoe UI'));
+  return { b, svg: new XMLSerializer().serializeToString(root) };
+}
+function download(blob, ext) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = board.title.replace(/[\\/:*?"<>|]/g, '').trim() + ext;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+async function makePNG(maxSide = 6000) {
+  const { b, svg } = await toSVG(2000), img = new Image();
+  img.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  await img.decode();
+  const f = Math.min(2, maxSide / Math.max(b.w, b.h)), c = document.createElement('canvas');
+  c.width = b.w * f; c.height = b.h * f;
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  URL.revokeObjectURL(img.src);
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('PNG vazio')), 'image/png'));
+}
+async function busy(btn, fn) {
+  if (!board) return toast('Abra um pedido primeiro.');
+  btn.disabled = true;
+  toast('Preparando…', 60000);
+  try { await fn(); } catch (e) {
+    console.error(e);
+    toast(e.name === 'NotAllowedError' ? 'O Chrome bloqueou a cópia. Clique no quadro e tente de novo.' : 'Não deu certo. Tente de novo.', 6000);
+  }
+  btn.disabled = false;
+}
+const svgBlob = async type => new Blob([(await toSVG(2500, { loose: true })).svg], { type });
+const copy = (type, blob) => navigator.clipboard.write([new ClipboardItem({ [type]: blob })]);
+$('#png-save').onclick = e => busy(e.currentTarget, async () => { download(await makePNG(), '.png'); toast('PNG salvo nos downloads.'); });
+$('#png-copy').onclick = e => busy(e.currentTarget, async () => { await copy('image/png', makePNG(4000)); toast('PNG copiado. Cole com Ctrl+V.'); });
+$('#svg-save').onclick = e => busy(e.currentTarget, async () => { download(await svgBlob('image/svg+xml'), '.svg'); toast('SVG salvo nos downloads.'); });
+// Como texto, porque é assim que o Figma reconhece um SVG colado.
+$('#svg-copy').onclick = e => busy(e.currentTarget, async () => { await copy('text/plain', svgBlob('text/plain')); toast('SVG copiado. Cole com Ctrl+V.'); });
+
+/* ---------- interação ---------- */
+const point = e => { const r = stage.getBoundingClientRect(); return { x: (e.clientX - r.left - view.x) / view.z, y: (e.clientY - r.top - view.y) / view.z }; };
+const byId = id => board.items.find(i => i.id === id);
+let drag = null;
+stage.onpointerdown = e => {
+  if (!board) return;
+  document.activeElement?.blur();
+  stage.setPointerCapture(e.pointerId);
+  const p = point(e), hit = e.target.closest('[data-id]');
+  if (e.button === 1 || (tool === 'move' && !hit)) { selected = null; drag = { pan: true, x: e.clientX - view.x, y: e.clientY - view.y }; render(); return; }
+  if (e.button) return;
+  snapshot();
+  if (tool === 'pen') {
+    const it = { id: uid(), type: 'stroke', color: $('#color').value, size: 4 / view.z, pts: [[0, 0]], x: p.x, y: p.y, w: 0, h: 0 };
+    board.items.push(it); drag = { pen: it }; return;
+  }
+  if (tool === 'note') {
+    const it = { id: uid(), type: 'note', text: '', x: p.x, y: p.y, w: 420, h: 0 };
+    board.items.push(it); selected = it.id; tool = 'move'; render(); save(); drag = { edit: it }; return;
+  }
+  const it = byId(hit.dataset.id);
+  selected = it.id;
+  drag = { it, start: p, x: it.x, y: it.y, w: it.w, resize: 'resize' in e.target.dataset, pinned: it.type === 'image' ? attached(it) : [] };
+  render();
+};
+stage.onpointermove = e => {
+  if (!drag) return;
+  if (drag.pan) { view.x = e.clientX - drag.x; view.y = e.clientY - drag.y; applyView(); return; }
+  const p = point(e);
+  if (drag.pen) { drag.pen.pts.push([p.x - drag.pen.x, p.y - drag.pen.y]); }
+  else if (drag.it) {
+    const { it, start } = drag, dx = p.x - start.x, dy = p.y - start.y;
+    drag.moved = drag.moved || Math.hypot(dx, dy) * view.z > 3;
+    if (!drag.moved) return;
+    const w = drag.resize ? Math.max(120, drag.w + dx) : drag.w, x = drag.resize ? drag.x : drag.x + dx, y = drag.resize ? drag.y : drag.y + dy;
+    it.type === 'image' ? place(it, x, y, w, drag.pinned) : Object.assign(it, { x, y, w });
+  } else return;
+  const changed = drag.pen ? [drag.pen] : [drag.it, ...drag.pinned];
+  for (const i of changed) {
+    const old = world.querySelector(`[data-id="${i.id}"]`);
+    old ? old.replaceWith(nodeFor(i)) : world.append(nodeFor(i));
+  }
+};
+stage.onpointerup = stage.onpointercancel = () => {
+  const d = drag; drag = null;
+  if (!d || d.pan) return;
+  if (d.pen) {
+    const s = d.pen, xs = s.pts.map(p => p[0]), ys = s.pts.map(p => p[1]), mx = Math.min(...xs), my = Math.min(...ys);
+    s.w = Math.max(...xs) - mx; s.h = Math.max(...ys) - my; s.x += mx; s.y += my;
+    s.pts = s.pts.map(p => [p[0] - mx, p[1] - my]);
+  }
+  if (d.it && !d.moved) history.pop();
+  render(); save();
+  if (d.edit) edit(d.edit);
+};
+stage.ondblclick = e => {
+  const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-id]'), it = hit && byId(hit.dataset.id);
+  if (it && (it.type === 'note' || it.type === 'card')) { snapshot(); edit(it); }
+};
+function edit(it) {
+  const t = document.createElement('textarea'), r = stage.getBoundingClientRect();
+  t.className = 'edit'; t.value = it.text || '';
+  t.style.cssText = `left:${r.left + view.x + it.x * view.z}px;top:${r.top + view.y + it.y * view.z}px;width:${it.w}px;height:${Math.max(it.h, 140)}px;transform:scale(${Math.max(view.z, 0.7)})`;
+  t.onblur = () => { if (it.text !== t.value) it.edited = true; it.text = t.value; t.remove(); render(); save(); };
+  t.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') t.blur(); };
+  document.body.append(t); t.focus();
+}
+stage.addEventListener('wheel', e => {
+  e.preventDefault();
+  const p = point(e), r = stage.getBoundingClientRect();
+  view.z = Math.min(4, Math.max(0.05, view.z * Math.exp(-e.deltaY * 0.0012)));
+  view.x = e.clientX - r.left - p.x * view.z; view.y = e.clientY - r.top - p.y * view.z;
+  render();
+}, { passive: false });
+const undo = () => { if (board && history.length) { board.items = JSON.parse(history.pop()); selected = null; render(); save(); } };
+onkeydown = e => {
+  if (!board || /^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); return undo(); }
+  if (e.ctrlKey || e.metaKey) return;
+  const pick = { v: 'move', p: 'pen', n: 'note' }[e.key.toLowerCase()];
+  if (pick) { tool = pick; render(); }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selected) { snapshot(); board.items = board.items.filter(i => i.id !== selected); selected = null; render(); save(); }
+};
+async function addFiles(files, at) {
+  const imgs = [...files].filter(f => f.type.startsWith('image/'));
+  if (!board || !imgs.length) return;
+  snapshot();
+  let bad = 0;
+  for (const [n, f] of imgs.entries()) {
+    try { await addImage(f, f.name, '', { x: at.x + n * 464, y: at.y }); } catch (e) { console.error(e); bad++; }
+  }
+  if (bad === imgs.length) history.pop();
+  if (bad) toast(bad > 1 ? `${bad} imagens não abriram.` : '1 imagem não abriu.');
+  render(); save();
+}
+ondragover = e => e.preventDefault();
+ondrop = e => { e.preventDefault(); addFiles(e.dataTransfer.files, point(e)); };
+onpaste = e => addFiles(e.clipboardData.files, point({ clientX: innerWidth / 2, clientY: innerHeight / 2 }));
+document.querySelectorAll('[data-tool]').forEach(b => { b.onclick = () => { tool = b.dataset.tool; b.blur(); render(); }; });
+document.querySelectorAll('[data-ink]').forEach(b => { b.style.setProperty('--ink-color', b.dataset.ink); b.onclick = () => { $('#color').value = b.dataset.ink; b.blur(); render(); }; });
+$('#color').oninput = render;
+$('#undo').onclick = undo;
+$('#tidy').onclick = () => { snapshot(); tidy(); fit(); render(); save(); };
+$('#boards').onchange = e => { history = []; location.hash = encodeURIComponent(e.target.value); };
+onhashchange = () => openBoard(decodeURIComponent(location.hash.slice(1)));
+openBoard(decodeURIComponent(location.hash.slice(1)));
