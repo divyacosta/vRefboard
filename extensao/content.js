@@ -75,13 +75,13 @@
     const images = files.filter(f => IMG.test(f.file));
     if (!images.length) return [];
     const loaded = () => [...document.querySelectorAll('img')].filter(i => /^https:\/\/api\.vgen\.co\/download\?.*reference=true/.test(i.src));
-    const seen = new Set();
+    const seen = new Set(), shown = new Set();
     images[0].el.click();
     // espera todas; só desiste depois de 10 s sem aparecer nenhuma nova
     for (let i = 0; i < 40 && seen.size < images.length; i++) {
       await wait(250);
       const n = seen.size;
-      loaded().forEach(x => seen.add(x.src));
+      loaded().forEach(x => { seen.add(x.src); shown.add(x); });
       if (seen.size > n) { i = 0; step(seen.size / images.length); }
     }
     let root = loaded()[0];
@@ -90,6 +90,9 @@
       const top = [...root.querySelectorAll('button')].map(b => ({ b, r: b.getBoundingClientRect() })).filter(x => x.r.top < 100);
       top.sort((a, b) => b.r.left - a.r.left)[0]?.b.click();
     }
+    // a galeria fechada continuaria baixando as mesmas imagens e disputando a internet com o quadro
+    for (let i = 0; i < 20 && [...shown].some(x => x.isConnected); i++) await wait(50);
+    shown.forEach(x => { if (!x.isConnected) x.removeAttribute('src'); });
     // Duas imagens podem ter o mesmo nome: cada uma fica com um link e um nome só dela.
     const urls = [...seen], free = [...urls], count = {};
     const fits = f => u => [f.file, encodeURIComponent(f.file)].includes(new URL(u).searchParams.get('encodedFileName'));

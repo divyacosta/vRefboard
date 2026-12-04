@@ -34,7 +34,7 @@ void main(){
   float alpha = clamp(light + (hash(gl_FragCoord.xy) - .5) / 90. * step(.004, light), 0., .78);
   gl_FragColor = vec4(color * alpha, alpha);
 }`;
-  const gl = luz.getContext('webgl', { premultipliedAlpha: true, antialias: false, powerPreference: 'low-power' });
+  const gl = luz.getContext('webgl', { premultipliedAlpha: true, antialias: false, failIfMajorPerformanceCaveat: true, powerPreference: 'low-power' });
   let U = null;
   if (gl) {
     const program = gl.createProgram();
@@ -52,11 +52,13 @@ void main(){
       U = Object.fromEntries(['size', 'lean', 'box', 'scale', 'time', 'energy', 'pull', 'pulse', 'bad'].map(n => [n, gl.getUniformLocation(program, n)]));
     }
   }
-  if (!U) luz.classList.add('vrb-sem-gl');
-  luz.addEventListener('webglcontextlost', () => { U = null; luz.classList.add('vrb-sem-gl'); });
+  // sem placa de vídeo, ou se ela não der conta, a luz vira um degradê simples em CSS
+  const plain = () => { U = null; luz.classList.add('vrb-sem-gl'); };
+  if (!U) plain();
+  luz.addEventListener('webglcontextlost', plain);
 
   const now = { energy: 0, pull: 0, x: 0, y: 0, pulse: 0, bad: 0, time: 20 }, aim = { x: 0, y: 0 };
-  let on = false, busy = false, hover = false, frame = 0, last = 0, shown = 0, goal = 0, timer = 0, full = null, held = false, bad = false, back = 0;
+  let on = false, busy = false, hover = false, frame = 0, last = 0, shown = 0, goal = 0, timer = 0, full = null, held = false, bad = false, back = 0, slow = 0;
   const ease = (from, to, speed, dt) => from + (to - from) * (1 - Math.exp(-speed * dt));
   function draw() {
     const w = Math.round(luz.clientWidth * SCALE), h = Math.round(luz.clientHeight * SCALE), bw = btn.offsetWidth / 2, bh = btn.offsetHeight / 2;
@@ -69,7 +71,9 @@ void main(){
   function tick(t) {
     frame = 0;
     if (!U) return;
-    const dt = Math.min((t - last) / 1000, .05); last = t;
+    const gap = Math.max(0, t - last), dt = Math.min(gap / 1000, .05); last = t;
+    slow = Math.max(0, slow + (gap > 34 && gap < 1000 ? 1 : -.5));
+    if (slow > 20) return plain();
     const energy = !on ? 0 : busy ? .8 + shown * .25 : hover ? .94 : .84;
     if (still.matches) Object.assign(now, { energy, pull: 0, pulse: 0, x: 0, y: 0, bad: +bad });
     else {
@@ -85,7 +89,10 @@ void main(){
     const moving = busy || now.pull > .002 || now.pulse || [[now.energy, energy], [now.bad, +bad], [now.x, aim.x], [now.y, aim.y]].some(([a, b]) => Math.abs(a - b) > .002);
     if (!still.matches && moving) run();
   }
-  function run() { if (!frame && U) frame = requestAnimationFrame(tick); }
+  function run() {
+    luz.classList.toggle('vrb-lendo', busy); luz.classList.toggle('vrb-erro', bad);
+    if (!frame && U) { last = performance.now(); frame = requestAnimationFrame(tick); }
+  }
   btn.onpointerenter = () => { hover = true; run(); };
   btn.onpointerleave = () => { hover = false; run(); };
   addEventListener('pointermove', e => {

@@ -234,11 +234,13 @@ function tidy() {
 
 /* ---------- importação ---------- */
 async function addImage(blob, name, caption = '', at) {
-  const bmp = await createImageBitmap(blob), key = uid();
+  const key = uid(), url = URL.createObjectURL(blob), img = new Image();
+  // só lê o tamanho, sem abrir a imagem inteira
+  await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('imagem inválida')); img.src = url; });
   await store('blobs', 'readwrite', s => s.put(blob, key));
-  urls.set(key, URL.createObjectURL(blob));
+  urls.set(key, url);
   const w = 440;
-  board.items.push({ id: uid(), type: 'image', blob: key, name, caption, x: at?.x ?? 480, y: at?.y ?? 0, w, h: w * bmp.height / bmp.width });
+  board.items.push({ id: uid(), type: 'image', blob: key, name, caption, x: at?.x ?? 480, y: at?.y ?? 0, w, h: w * img.naturalHeight / img.naturalWidth });
 }
 function ptDate(s) {
   const [, date, h, m, half] = s.match(/^(.+?)(?: at (\d+):(\d+)(am|pm))?$/i), day = date.includes(','), d = new Date(day ? date : '1 ' + date);
@@ -265,12 +267,11 @@ function orderCards(o) {
   ].filter(Boolean);
 }
 async function roundPhoto(blob) {
-  const bmp = await createImageBitmap(blob), n = Math.min(bmp.width, bmp.height), c = document.createElement('canvas');
-  c.width = c.height = 320;
+  const bmp = await createImageBitmap(blob), n = Math.min(bmp.width, bmp.height), c = new OffscreenCanvas(320, 320);
   const x = c.getContext('2d');
   x.arc(160, 160, 160, 0, 7); x.clip();
   x.drawImage(bmp, (bmp.width - n) / 2, (bmp.height - n) / 2, n, n, 0, 0, 320, 320);
-  return new Promise(ok => c.toBlob(ok, 'image/png'));
+  return c.convertToBlob();
 }
 // Um pedido reaberto traz dados novos sem mexer no que você moveu, anotou ou editou.
 function refreshCards(o) {
@@ -284,6 +285,42 @@ function refreshCards(o) {
   board.items = [...cards, ...board.items.filter(i => i.type !== 'card')];
   return moved;
 }
+// Baixa três por vez e avisa o progresso a cada pedaço. Desiste de uma imagem só depois de 30 s sem chegar nada.
+async function fetchAll(files, step) {
+  let next = 0, told = 0;
+  const tell = () => {
+    const v = files.reduce((t, f) => t + (f.part || 0), 0) / files.length;
+    if (v - told > .005) step(told = v);
+  };
+  const get = async f => {
+    if (!f.url) throw new Error('sem link');
+    const stop = new AbortController();
+    let idle;
+    const alive = () => { clearTimeout(idle); idle = setTimeout(() => stop.abort(), 30000); };
+    try {
+      alive();
+      const r = await fetch(f.url, { credentials: 'include', signal: stop.signal });
+      if (!r.ok) throw new Error(r.status);
+      const size = +r.headers.get('content-length') || 4e6, reader = r.body.getReader(), parts = [];
+      for (let n = 0, c; !(c = await reader.read()).done;) {
+        parts.push(c.value); n += c.value.length; alive();
+        f.part = Math.max(f.part || 0, Math.min(n / size, .99)); tell();
+      }
+      return new Blob(parts, { type: r.headers.get('content-type') || '' });
+    } finally { clearTimeout(idle); }
+  };
+  const worker = async () => {
+    while (next < files.length) {
+      const f = files[next++];
+      for (let tries = 1; !f.blob && tries <= 3; tries++) {
+        try { f.blob = await get(f); f.error = null; }
+        catch (e) { f.error = e; if (!f.url) break; if (tries < 3) await new Promise(ok => setTimeout(ok, 1000)); }
+      }
+      f.part = 1; tell();
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+}
 async function importOrder(o, step = () => {}) {
   const old = await store('boards', 'readonly', s => s.get(o.id));
   board = old || { id: o.id, title: o.title, items: orderCards(o) };
@@ -292,28 +329,17 @@ async function importOrder(o, step = () => {}) {
   board.v = LAYOUT;
   render();
   toast('Trazendo as imagens de referência…', 60000);
-  const get = async url => {
-    if (!url) throw new Error('sem link');
-    for (let tries = 1; ; tries++) {
-      try {
-        const r = await fetch(url, { credentials: 'include', signal: AbortSignal.timeout(120000) });
-        if (!r.ok) throw new Error(r.status);
-        return await r.blob();
-      } catch (e) { if (tries === 3 || e.name === 'TimeoutError') throw e; await new Promise(ok => setTimeout(ok, 1000)); }
-    }
-  };
-  let failed = 0, ready = 0;
-  const next = () => step(++ready / (o.images.length + 1));
-  if (o.avatar && !board.items.some(i => i.avatar)) {
-    try { await addImage(await roundPhoto(await get(o.avatar)), 'Foto de ' + o.client); board.items.at(-1).avatar = true; changed = true; }
-    catch (e) { console.error('Foto do cliente não carregou:', e); failed++; }
-  }
-  next();
-  for (const i of o.images) {
-    if (board.items.some(x => x.name === i.name)) { next(); continue; }
-    try { await addImage(await get(i.url), i.name, i.caption); changed = true; }
-    catch (e) { console.error('Imagem não carregou:', i.name, e); failed++; }
-    next();
+  const files = o.images.filter(i => !board.items.some(x => x.name === i.name));
+  if (o.avatar && !board.items.some(i => i.avatar)) files.unshift({ url: o.avatar, avatar: true });
+  await fetchAll(files, step);
+  let failed = 0;
+  for (const i of files) {
+    try {
+      if (i.error) throw i.error;
+      await addImage(i.avatar ? await roundPhoto(i.blob) : i.blob, i.avatar ? 'Foto de ' + o.client : i.name, i.caption);
+      if (i.avatar) board.items.at(-1).avatar = true;
+      changed = true;
+    } catch (e) { console.error('Imagem não carregou:', i.name || 'foto do cliente', e); failed++; }
   }
   if (changed) tidy();
   // anotações sempre por cima das imagens
@@ -505,7 +531,7 @@ stage.addEventListener('wheel', e => {
   const p = point(e), r = stage.getBoundingClientRect();
   view.z = Math.min(4, Math.max(0.05, view.z * Math.exp(-e.deltaY * 0.0012)));
   view.x = e.clientX - r.left - p.x * view.z; view.y = e.clientY - r.top - p.y * view.z;
-  render();
+  selected ? render() : applyView();   // só o contorno da seleção muda com o zoom
 }, { passive: false });
 const undo = () => { if (board && history.length) { board.items = JSON.parse(history.pop()); selected = null; render(); save(); } };
 onkeydown = e => {
